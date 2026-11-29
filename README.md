@@ -25,6 +25,7 @@ Strony działają lokalnie bez bundlera. GitHub pokazuje źródło HTML, nie ren
 - [Mikroserwisy / system design](architecture.html) — Consistency, saga, capacity, resilience, CQRS
 - [Backend API](backend-api.html) — HTTP, gRPC, WebSocket, auth, idempotency
 - [PostgreSQL](postgres.html) — MVCC, WAL, isolation, locks, tuning, pooling
+- [Concurrency control](concurrency.html) — Rezerwacje, atomic writes, locking, CAS, SQL/DynamoDB, kolejki i sharding
 - [DynamoDB / Redis / Kafka](data-messaging.html) — Partitioning, cache, offsets, delivery
 - [Node.js / runtime](node-typescript.html) — Event loop, libuv, streams, GC, NestJS
 - [TypeScript](typescript.html) — Variance, generics, conditional types, modules
