@@ -25,6 +25,7 @@ Strony działają lokalnie bez bundlera. GitHub pokazuje źródło HTML, nie ren
 - [Mikroserwisy / system design](architecture.html) — Consistency, saga, capacity, resilience, CQRS
 - [Backend API](backend-api.html) — HTTP, gRPC, WebSocket, auth, idempotency
 - [PostgreSQL](postgres.html) — MVCC, WAL, isolation, locks, tuning, pooling
+- [PostgreSQL performance & design](postgres-performance.html) — Monitoring, EXPLAIN, query optimization, SQL/ORM, schemat, MVCC, konfiguracja i migracje
 - [Database indexes](database-indexes.html) — B-tree, GIN, BRIN, composite indexes, PostgreSQL planner, DynamoDB PK/SK, GSI/LSI, projections i koszty
 - [Concurrency control](concurrency.html) — Rezerwacje, atomic writes, locking, CAS, SQL/DynamoDB, kolejki i sharding
 - [DynamoDB / Redis / Kafka](data-messaging.html) — Partitioning, cache, offsets, delivery
