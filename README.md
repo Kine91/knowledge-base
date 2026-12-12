@@ -45,3 +45,7 @@ Strony działają lokalnie bez bundlera. GitHub pokazuje źródło HTML, nie ren
 - Limity AWS weryfikuj w aktualnych docs i Service Quotas dla konta/Regionu.
 - Jeden wspólny stylesheet, nawigacja i spis treści. Bez quizów i podstawowych definicji.
 - Plik interview.html zachowuje adres historyczny; zawiera techniczny case study.
+
+## Deployment online
+
+[Terraform + GitHub Actions + S3 — konfiguracja i bootstrap](terraform/README.md). Każdy push do main uruchamia publikację statycznych plików po jednorazowej konfiguracji AWS i zmiennych GitHub. CloudFront konfigurowany ręcznie.
