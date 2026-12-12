@@ -1,0 +1,84 @@
+name: Deploy knowledge base to S3
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: knowledge-base-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.repository == 'Kine91/knowledge-base' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    defaults:
+      run:
+        shell: bash
+        working-directory: terraform/site
+
+    env:
+      TF_IN_AUTOMATION: "true"
+      TF_INPUT: "false"
+      TF_VAR_aws_region: ${{ vars.AWS_REGION }}
+      TF_VAR_aws_account_id: ${{ vars.AWS_ACCOUNT_ID }}
+      TF_VAR_site_bucket: ${{ vars.SITE_BUCKET }}
+      TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+      AWS_ROLE_ARN: ${{ vars.AWS_ROLE_ARN }}
+
+    steps:
+      - name: Checkout current main
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Check deployment configuration
+        run: |
+          set -euo pipefail
+          for name in TF_VAR_aws_region TF_VAR_aws_account_id TF_VAR_site_bucket TF_STATE_BUCKET AWS_ROLE_ARN; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::Missing repository variable for $name; see terraform/README.md"
+              exit 1
+            fi
+          done
+          test -s ../../index.html
+          test -s ../../styles.css
+          git rev-parse HEAD
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@5e8dbf3c6d9deaf4193ca7a8fb23f2ac83bb6c85 # v4.0.0
+        with:
+          terraform_version: "1.13.5"
+          terraform_wrapper: false
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v6.3.2
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          allowed-account-ids: ${{ vars.AWS_ACCOUNT_ID }}
+          role-session-name: knowledge-base-${{ github.run_id }}
+
+      - name: Terraform init
+        run: |
+          terraform init -input=false \
+            -backend-config="bucket=$TF_STATE_BUCKET" \
+            -backend-config="region=$TF_VAR_aws_region" \
+            -backend-config="allowed_account_ids=[\"$TF_VAR_aws_account_id\"]"
+
+      - name: Terraform validate
+        run: terraform validate
+
+      - name: Terraform plan
+        run: terraform plan -input=false -lock-timeout=5m -out=site.tfplan
+
+      - name: Terraform apply
+        run: terraform apply -input=false -lock-timeout=5m site.tfplan
