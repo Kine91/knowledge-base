@@ -48,4 +48,4 @@ Strony działają lokalnie bez bundlera. GitHub pokazuje źródło HTML, nie ren
 
 ## Deployment online
 
-[Terraform + GitHub Actions + S3 + CloudFront — konfiguracja i bootstrap](terraform/README.md). Każdy push do main uruchamia publikację statycznych plików po jednorazowej konfiguracji AWS i zmiennych GitHub. CloudFront, OAC i polityka bucketa są zarządzane przez jednorazowy bootstrap. Kolejne deploymenty aktualizują tylko treść S3.
+[Terraform + GitHub Actions + S3 + CloudFront — konfiguracja i bootstrap](terraform/README.md). Każdy push do main lub develop uruchamia publikację statycznych plików po jednorazowej konfiguracji AWS i zmiennych GitHub. Oba branche publikują do tego samego środowiska; ostatni udany deployment wygrywa. CloudFront, OAC i polityka bucketa są zarządzane przez jednorazowy bootstrap. Kolejne deploymenty aktualizują tylko treść S3.
