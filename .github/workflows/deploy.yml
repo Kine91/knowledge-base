@@ -53,6 +53,13 @@ jobs:
           test -s ../../styles.css
           git rev-parse HEAD
 
+      - name: Build and verify static search index
+        run: |
+          set -euo pipefail
+          node --check ../../site.js
+          python3 ../../scripts/build-search-index.py
+          test -s ../../search-index.json
+
       - name: Setup Terraform
         uses: hashicorp/setup-terraform@5e8dbf3c6d9deaf4193ca7a8fb23f2ac83bb6c85 # v4.0.0
         with:

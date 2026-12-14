@@ -10,3 +10,6 @@ crash.*.log
 *.auto.tfvars
 *.auto.tfvars.json
 # Keep .terraform.lock.hcl tracked once generated.
+
+# Generated search index
+/search-index.json

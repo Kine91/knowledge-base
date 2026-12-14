@@ -35,18 +35,23 @@ provider "aws" {
 locals {
   site_root = abspath("${path.module}/../..")
 
-  # Only website files at the root, never Terraform, Git metadata or README.
+  # Root HTML/CSS and explicitly allowed search assets only.
   content_types = {
     html = "text/html; charset=utf-8"
     css  = "text/css; charset=utf-8"
   }
 
-  site_files = merge([
+  page_files = merge([
     for extension, mime in local.content_types : {
       for filename in fileset(local.site_root, "*.${extension}") :
       filename => mime
     }
   ]...)
+
+  site_files = merge(local.page_files, {
+    "site.js"           = "application/javascript; charset=utf-8"
+    "search-index.json" = "application/json; charset=utf-8"
+  })
 }
 
 resource "aws_s3_object" "site" {
@@ -63,8 +68,8 @@ resource "aws_s3_object" "site" {
 
   lifecycle {
     precondition {
-      condition     = contains(keys(local.site_files), "index.html") && contains(keys(local.site_files), "styles.css")
-      error_message = "Expected index.html and styles.css in the repository root."
+      condition     = contains(keys(local.site_files), "index.html") && contains(keys(local.site_files), "styles.css") && fileexists("${local.site_root}/site.js") && fileexists("${local.site_root}/search-index.json")
+      error_message = "Expected index.html, styles.css, site.js and generated search-index.json. Run python3 scripts/build-search-index.py first."
     }
   }
 }
