@@ -32,6 +32,7 @@ Strony działają lokalnie bez bundlera. GitHub pokazuje źródło HTML, nie ren
 - [Node.js / runtime](node-typescript.html) — Event loop, libuv, streams, GC, NestJS
 - [TypeScript](typescript.html) — Variance, generics, conditional types, modules
 - [React / frontend](react.html) — Fiber, scheduling, effects, state, SSR, performance
+- [Next.js / App Router](nextjs.html) — RSC, SSR, PPR, cache, revalidation, TanStack Query, WebSocket, BFF, bezpieczeństwo i deployment
 - [Clean Code / Design Patterns](patterns.html) — SOLID, DDD, architecture, review
 - [SAP integration](sap.html) — Protocols, consistency, reconciliation, mapping
 - [Testowanie](testing.html) — Integration, contract, E2E, concurrency, performance
