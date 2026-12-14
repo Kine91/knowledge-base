@@ -31,7 +31,7 @@ Strony działają lokalnie bez bundlera. GitHub pokazuje źródło HTML, nie ren
 - [DynamoDB / Redis / Kafka](data-messaging.html) — Partitioning, cache, offsets, delivery
 - [Node.js / runtime](node-typescript.html) — Event loop, libuv, streams, GC, NestJS
 - [TypeScript](typescript.html) — Variance, generics, conditional types, modules
-- [React / frontend](react.html) — Fiber, scheduling, effects, state, SSR, performance
+- [React / frontend](react.html) — React 19.3, rendering, wszystkie hooki, layout i animacje, Zustand, Redux Toolkit, TanStack Query, performance i migracja
 - [Next.js / App Router](nextjs.html) — RSC, SSR, PPR, cache, revalidation, TanStack Query, WebSocket, BFF, bezpieczeństwo i deployment
 - [Clean Code / Design Patterns](patterns.html) — SOLID, DDD, architecture, review
 - [SAP integration](sap.html) — Protocols, consistency, reconciliation, mapping
