@@ -20,9 +20,14 @@ variable "create_github_oidc_provider" {
 }
 
 variable "github_oidc_subject" {
-  description = "Exact GitHub Actions subject for main. Override if repository uses legacy subject format."
+  description = "Exact GitHub Actions main branch subject; develop is derived from the same repository identity. Override if repository uses legacy subject format."
   type        = string
   default     = "repo:Kine91@8559782/knowledge-base@1474966231:ref:refs/heads/main"
+
+  validation {
+    condition     = endswith(var.github_oidc_subject, ":ref:refs/heads/main")
+    error_message = "The OIDC subject must identify the main branch."
+  }
 }
 
 provider "aws" {
@@ -129,7 +134,10 @@ resource "aws_iam_role" "deploy" {
       Condition = {
         StringEquals = {
           "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com"
-          "token.actions.githubusercontent.com:sub" = var.github_oidc_subject
+          "token.actions.githubusercontent.com:sub" = [
+            var.github_oidc_subject,
+            "${trimsuffix(var.github_oidc_subject, ":ref:refs/heads/main")}:ref:refs/heads/develop"
+          ]
         }
       }
     }]
