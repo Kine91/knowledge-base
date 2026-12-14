@@ -1,6 +1,6 @@
-# Deployment: Terraform + GitHub Actions + S3
+# Deployment: Terraform + GitHub Actions + S3 + CloudFront
 
-The static site is published on every push to main (and manual workflow dispatch on main). No build or server required. CloudFront is intentionally not provisioned.
+The static site is published on every push to main (and manual workflow dispatch on main). No build or server required. CloudFront is provisioned in the one-time bootstrap, not in the content deployment workflow.
 
 ## 1. One-time bootstrap (local, AWS administrator or appropriately scoped provisioning role)
 
@@ -12,12 +12,12 @@ terraform -chdir=terraform/bootstrap init
 terraform -chdir=terraform/bootstrap plan -out=bootstrap.tfplan
 terraform -chdir=terraform/bootstrap apply bootstrap.tfplan
 terraform -chdir=terraform/bootstrap output -json github_variables
-terraform -chdir=terraform/bootstrap output -raw cloudfront_origin
+terraform -chdir=terraform/bootstrap output -raw website_url
 ```
 
 Default region: eu-central-1 (Frankfurt). To use another region, pass -var='aws_region=YOUR_REGION' to the bootstrap plan and keep the same setting for subsequent bootstrap changes.
 
-Bootstrap provisions two private SSE-S3 encrypted buckets, versioning for the state bucket, GitHub OIDC provider (optional) and a scoped deployment IAM role. Bucket names include AWS account ID and region. It does NOT create CloudFront or grant the CI role administrative/IAM permissions.
+Bootstrap provisions two private SSE-S3 encrypted buckets, versioning for the state bucket, GitHub OIDC provider (optional) and a scoped deployment IAM role. Bucket names include AWS account ID and region. It also provisions the CloudFront distribution, OAC and read-only origin bucket policy. It does not grant the CI role administrative/IAM/CloudFront permissions. If you have an older saved bootstrap plan, regenerate it after pulling this change; an already applied bootstrap must keep its existing local state. With no existing resources expect 15 to add; if the previous 12-resource bootstrap was applied, expect 3 to add and no unrelated changes.
 
 If your AWS account already has an IAM provider for token.actions.githubusercontent.com with audience sts.amazonaws.com, run the plan with -var='create_github_oidc_provider=false' instead. Do not create a duplicate provider. Keep bootstrap parameters consistent on subsequent runs. If this configuration already created the provider, do not toggle the flag casually (prevent_destroy protects it).
 
@@ -61,16 +61,17 @@ terraform/site/main.tf manages only root-level *.html and *.css with aws_s3_obje
 
 Terraform CLI and provider versions are fixed for the workflow; checkout and setup actions are pinned to commits, AWS credential action uses immutable release v6.3.2. Generate and commit provider lock files for both roots after local init (for site use terraform init -backend=false); do not ignore .terraform.lock.hcl. Workflow has no destructive bucket/IAM permissions. Bootstrap modifications require a separate reviewed local apply.
 
-## 4. CloudFront (manual)
+## 4. CloudFront (managed by bootstrap)
 
-- Create a distribution using the **regular S3 bucket origin** for SITE_BUCKET, not an S3 website endpoint and never TF_STATE_BUCKET.
-- Select Origin Access Control, sign requests (recommended); let the console update the bucket policy or copy the generated policy manually. Keep Block Public Access enabled.
-- Set default root object to index.html (without leading slash).
-- Viewer protocol policy: Redirect HTTP to HTTPS.
-- Choose Managed-CachingDisabled for simplicity (every request fetches origin), or a custom cache policy with minimum TTL 0 and short/default TTL respecting Cache-Control. Stable file names are not fingerprinted. CachingOptimized has nonzero min TTL and can retain old responses briefly; invalidate /* manually if needed. No automatic invalidation configured.
-- The OAC bucket policy should allow cloudfront.amazonaws.com s3:GetObject only for the specific distribution ARN (AWS:SourceArn). Terraform deliberately does not own the website bucket policy, so later site deployments will not overwrite it.
+- Regular private S3 bucket origin using its regional domain name; no S3 website endpoint.
+- OAC signs origin requests with SigV4. The bucket policy grants cloudfront.amazonaws.com s3:GetObject only for the specific distribution ARN. Block Public Access remains enabled.
+- Default root object index.html, HTTP redirected to HTTPS, default CloudFront certificate and domain, PriceClass_100, GET/HEAD only, HTTP/2 and IPv6.
+- Managed CachingDisabled policy and existing object Cache-Control revalidation headers: no invalidation pipeline necessary for changed HTML/CSS. Every origin request can incur S3 request charges. Error responses can be cached briefly; initially the bucket is empty until the first successful site deploy.
+- No custom domain, Route 53, WAF, edge functions, access logging or paid add-ons are provisioned.
+- The bootstrap output website_url is the public HTTPS address. The site pipeline still manages only S3 objects; no CloudFront variables or additional IAM rights are required. Bootstrap apply with unchanged config and retained state should report no changes.
+- Pricing: this is standard pay-as-you-go CloudFront with monthly free usage allowances (1 TB data transfer out and 10 million HTTP/HTTPS requests shared across the account as documented by AWS). It is NOT the separate Flat-Rate Free subscription, which requires an associated WAF web ACL for API-based provisioning. S3 storage/requests and versioned Terraform state may incur charges depending on account eligibility and usage. No hard spending cap is configured. If a strict no-overage CloudFront plan is required, review eligibility and change the infrastructure deliberately (do not attach WAF manually without reconciling Terraform). Set an AWS billing budget alert as appropriate; alerts are not hard caps. See [CloudFront pricing](https://aws.amazon.com/cloudfront/pricing/) and [S3 pricing](https://aws.amazon.com/s3/pricing/).
 
-Your distribution is publicly reachable by default even though S3 is private. If access must be personal/private, add an authentication/access-control layer; OAC alone is not viewer authentication.
+The distribution is publicly reachable by default even though S3 is private. OAC is not viewer authentication. Do not publish confidential material.
 
 ## 5. Verify / recover
 
