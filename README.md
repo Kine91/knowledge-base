@@ -34,6 +34,7 @@ Strony działają lokalnie bez bundlera. GitHub pokazuje źródło HTML, nie ren
 - [PostgreSQL performance & design](postgres-performance.html) — Monitoring, EXPLAIN, SQL/ORM, schemat, tuning, partycjonowanie i migracje
 - [Database indexes](database-indexes.html) — B-tree, GIN, BRIN, query planner, DynamoDB PK/SK, GSI/LSI, projections i koszty
 - [Concurrency control](concurrency.html) — Rezerwacje miejsc, atomic writes, optimistic/pessimistic locking, SQL, DynamoDB, sharding i kolejki
+- [NoSQL — MongoDB i Amazon DocumentDB](nosql.html) — Modelowanie dokumentów, aggregation, indeksy, replication, sharding, transakcje, Node.js i kompatybilność AWS
 - [DynamoDB / Redis / Kafka](data-messaging.html) — Partitioning, cache, offsets, delivery
 - [SAP integration](sap.html) — Protocols, consistency, reconciliation, mapping
 
