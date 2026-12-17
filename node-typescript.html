@@ -449,6 +449,182 @@ createOrder(@Body() dto: CreateOrderDto) {
 <p>Oznacza to, że technicznie klasa może działać jako guard nawet bez jawnego <code>implements CanActivate</code>, o ile udostępnia właściwą metodę i została poprawnie zarejestrowana. Nie warto jednak rezygnować z interfejsu — chroni nas przed błędami już na etapie kompilacji.</p>
 <p><strong>W skrócie:</strong> interfejs określa kontrakt typów, dekorator lub konfiguracja rejestruje komponent, DI dostarcza instancję, a NestJS zarządza jej wykonaniem i interpretuje wynik. Kontrakt TypeScript nie jest sam w sobie runtime'ową walidacją zachowania.</p>
 <p>Źródła: <a href="https://docs.nestjs.com/guards">Guards</a> · <a href="https://docs.nestjs.com/interceptors">Interceptors</a> · <a href="https://docs.nestjs.com/pipes">Pipes</a> · <a href="https://docs.nestjs.com/exception-filters">Exception filters</a>. Przykłady uproszczone, nieuruchomione jako kompletna aplikacja.</p>
+<h3 id="kb-nest-transport-pipeline">14. Middleware i enhancers poza HTTP — WebSocket, gRPC, message brokers</h3>
+<p>Nie. <strong>Tylko klasyczne middleware NestJS jest związane z warstwą HTTP.</strong> Guards, interceptory, pipes oraz exception filters są mechanizmami frameworka, które mogą działać niezależnie od transportu.</p>
+<p>To jedna z większych zalet NestJS w architekturze mikroserwisowej.</p>
+<h4 id="kb-nest-transport-availability">1. Dostępność mechanizmów w różnych transportach</h4>
+<table><thead><tr><th>Mechanizm</th><th>REST / HTTP</th><th>WebSocket</th><th>gRPC</th><th>Kafka / RabbitMQ*</th></tr></thead><tbody>
+<tr><td>HTTP Middleware</td><td>Tak</td><td>Nie</td><td>Nie</td><td>Nie</td></tr>
+<tr><td>Guard</td><td>Tak</td><td>Tak</td><td>Tak</td><td>Tak</td></tr>
+<tr><td>Interceptor</td><td>Tak</td><td>Tak</td><td>Tak</td><td>Tak</td></tr>
+<tr><td>Pipe</td><td>Tak</td><td>Tak</td><td>Tak</td><td>Tak</td></tr>
+<tr><td>Exception filter</td><td>Tak</td><td>Tak</td><td>Tak</td><td>Tak</td></tr>
+</tbody></table>
+<p>* Przy wykorzystaniu transportów i message handlerów z <code>@nestjs/microservices</code>.</p>
+<p>W każdym przypadku zmienia się sposób odbierania wiadomości, jej kontekst oraz sposób zwracania wyniku, ale podstawowe kontrakty komponentów pozostają takie same.</p>
+<pre><code>HTTP | WebSocket | gRPC | Message broker
+                    ↓
+             Adapter transportu
+                    ↓
+                 Guards
+                 Interceptors (before)
+                 Pipes
+                 Handler → Logika biznesowa / Providers
+                 Interceptors (after)
+Exception filters — w przypadku nieobsłużonego wyjątku</code></pre>
+<h4 id="kb-nest-transport-execution-context">2. ExecutionContext — abstrakcja transportu</h4>
+<p>Teraz dochodzimy do prawdziwego powodu, dla którego np. guard nie przyjmuje bezpośrednio <code>req</code> i <code>res</code>, ale obiekt <code>ExecutionContext</code>.</p>
+<p>NestJS nie wie z góry, czy dany guard będzie obsługiwać HTTP request, wiadomość WebSocket czy wywołanie RPC.</p>
+<pre><code>context.getType();
+context.switchToHttp();
+context.switchToWs();
+context.switchToRpc();</code></pre>
+<p>W zależności od transportu mamy dostęp do innych danych:</p>
+<table><thead><tr><th>HTTP</th><th>WebSocket</th><th>RPC</th></tr></thead><tbody><tr><td>getRequest()</td><td>getClient()</td><td>getData()</td></tr><tr><td>getResponse()</td><td>getData()</td><td>getContext()</td></tr><tr><td>getNext()</td><td>getPattern()</td><td>—</td></tr></tbody></table>
+<p>Dodatkowo niezależnie od transportu możemy uzyskać metadane klasy i handlera:</p>
+<pre><code>context.getClass();
+context.getHandler();</code></pre>
+<p>Metody <code>switchTo...()</code> nie konwertują protokołu, tylko udostępniają argumenty aktualnego wywołania przez odpowiedni interfejs. Dlatego nie należy używać <code>switchToHttp()</code> dla kontekstu RPC.</p>
+<h4 id="kb-nest-transport-ws">3. WebSocket — dwie osobne fazy</h4>
+<p>W WebSocket (np. Socket.IO, którego adapter używasz w NestJS) trzeba rozróżnić nawiązanie połączenia i obsługę kolejnych wiadomości. Middleware transportu może uwierzytelnić klienta przy połączeniu, a guard NestJS może sprawdzać jego uprawnienia dla konkretnego eventu.</p>
+<pre><code>Handshake / connection
+  → Socket.IO middleware (uwierzytelnienie)
+  → Połączenie socket
+      ├─ event A → Guard → Interceptor → Pipe → Handler → Interceptor
+      ├─ event B → Guard → Interceptor → Pipe → Handler → Interceptor
+      └─ event C → Guard → Interceptor → Pipe → Handler → Interceptor</code></pre>
+<p>Połączenie może utrzymywać się przez godziny i przenosić tysiące wiadomości. Guard nie jest wywoływany raz na połączenie, lecz dla każdego obsługiwanego przez Nest eventu, do którego został przypisany.</p>
+<pre><code>import { Injectable, CanActivate, ExecutionContext } from '@nestjs/common';
+import { WsException } from '@nestjs/websockets';
+import type { Socket } from 'socket.io';
+
+@Injectable()
+export class WsAuthGuard implements CanActivate {
+  canActivate(context: ExecutionContext): boolean {
+    const client = context.switchToWs().getClient&lt;Socket&gt;();
+
+    if (!client.data.userId) {
+      throw new WsException('Unauthorized');
+    }
+
+    return true;
+  }
+}</code></pre>
+<pre><code>@WebSocketGateway({ namespace: '/inventory' })
+@UseGuards(WsAuthGuard)
+@UseInterceptors(LoggingInterceptor)
+export class InventoryGateway {
+  @SubscribeMessage('device:update')
+  handleDeviceUpdate(@MessageBody() data: UpdateDeviceDto) {
+    return this.inventoryService.updateDevice(data);
+  }
+}</code></pre>
+<p>Przykład zakłada, że wcześniej zweryfikowano tożsamość klienta i zapisano userId po stronie serwera w socket.data. Samo sprawdzenie obecności pola nie weryfikuje JWT. Potrzebna jest również autoryzacja konkretnego urządzenia, np. w serwisie, oraz polityka wygasania i odwoływania dostępu dla długotrwałych połączeń.</p>
+<p><strong>Ważne:</strong> guard przypisany do message handlera nie zabezpiecza automatycznie handshake ani lifecycle hooków handleConnection/handleDisconnect. W Socket.IO mechanizmem dla fazy połączenia jest np. io.use() lub middleware namespace. Nie stosujemy HTTP res.status(401) do pojedynczej wiadomości.</p>
+<p>W Twoim przypadku P&amp;ID i monitorowania urządzeń guard/interceptor dotyczyłby przychodzących eventów obsługiwanych przez gateway. Jeżeli backend sam publikuje aktualizacje przez server.emit() albo socket.emit(), nie uruchamia się automatycznie pipeline handlera NestJS. Kontrola dostępu do subskrypcji, rooms i filtrowanie emitowanych danych to osobne zadania.</p>
+<h4 id="kb-nest-transport-grpc">4. gRPC — ten sam kontrakt, inny kontekst</h4>
+<p>gRPC korzysta z HTTP/2 jako warstwy transportowej, ale w NestJS serwer gRPC jest obsługiwany przez transport mikroserwisowy, a nie przez routing Express. Z perspektywy NestJS mamy kontekst rpc.</p>
+<pre><code>@Controller()
+export class InventoryGrpcController {
+  constructor(private readonly inventoryService: InventoryService) {}
+
+  @GrpcMethod('InventoryService', 'GetDevice')
+  @UseGuards(GrpcAuthGuard)
+  @UseInterceptors(LoggingInterceptor)
+  getDevice(data: GetDeviceRequest) {
+    return this.inventoryService.findById(data.id);
+  }
+}</code></pre>
+<p>Przykład guarda dla unary RPC, w którym dane uwierzytelnienia otrzymujemy w gRPC Metadata:</p>
+<pre><code>import { Injectable, CanActivate, ExecutionContext } from '@nestjs/common';
+import { RpcException } from '@nestjs/microservices';
+import { Metadata, status } from '@grpc/grpc-js';
+
+@Injectable()
+export class GrpcAuthGuard implements CanActivate {
+  constructor(private readonly authService: AuthService) {}
+
+  async canActivate(context: ExecutionContext): Promise&lt;boolean&gt; {
+    const metadata = context.switchToRpc().getContext&lt;Metadata&gt;();
+    const [authorization] = metadata.get('authorization');
+
+    if (
+      typeof authorization !== 'string' ||
+      !(await this.authService.verifyBearer(authorization))
+    ) {
+      throw new RpcException({
+        code: status.UNAUTHENTICATED,
+        message: 'Invalid credentials',
+      });
+    }
+
+    return true;
+  }
+}</code></pre>
+<p>AuthService jest przykładową zależnością, która musi rzeczywiście zweryfikować token, w tym podpis, czas ważności, issuer i audience. Dla gRPC należy świadomie mapować błędy na kody gRPC, np. UNAUTHENTICATED lub PERMISSION_DENIED. Nie zakładaj, że HTTP UnauthorizedException albo samo false zwróci właściwy kod gRPC. W streamingu kontekst i cykl życia strumienia różnią się od unary call.</p>
+<h4 id="kb-nest-transport-messaging">5. Kafka / RabbitMQ — event-driven architecture</h4>
+<p>Mechanizmy NestJS działają także wtedy, gdy wejściem jest wiadomość z brokera, a nie request HTTP.</p>
+<pre><code>@Controller()
+export class OrderEventsController {
+  constructor(private readonly ordersService: OrdersService) {}
+
+  @EventPattern('order.created')
+  @UseInterceptors(LoggingInterceptor)
+  async handleOrderCreated(@Payload() event: OrderCreatedEvent) {
+    await this.ordersService.processCreatedOrder(event);
+  }
+}</code></pre>
+<pre><code>Producer → Broker → Nest transport
+                        ↓
+                 Guards / Pipes / Interceptors
+                        ↓
+                 Event handler → Service / DB</code></pre>
+<p>Przy @MessagePattern() można zaimplementować request-response messaging, a przy @EventPattern() obsługę zdarzeń bez oczekiwania na odpowiedź biznesową nadawcy.</p>
+<p>Najczęstsze zastosowania to walidacja wiadomości, logowanie i tracing, kontrola dostępu gdy tożsamość nadawcy jest wiarygodna, monitoring czasu wykonania oraz obsługa błędów.</p>
+<p>Ważna różnica produkcyjna: exception filter lub interceptor nie gwarantuje prawidłowej obsługi ACK, retry, offsetu ani DLQ. To semantyka konkretnego transportu. Przykładowo w RabbitMQ manualny ACK wykonujesz po skutecznym przetworzeniu wiadomości; odrzucenie jej przez guard lub pipe wymaga świadomej polityki błędów, aby nie została pozostawiona jako unacked albo zapętlona w requeue. W Kafka należy oddzielnie ustalić strategię commitu offsetów i ponawiania.</p>
+<h4 id="kb-nest-transport-common-interceptor">6. Jeden interceptor dla wielu transportów</h4>
+<pre><code>@Injectable()
+export class LoggingInterceptor implements NestInterceptor {
+  intercept(context: ExecutionContext, next: CallHandler) {
+    const transport = context.getType();
+    const handler = context.getHandler().name;
+    const start = performance.now();
+
+    return next.handle().pipe(
+      finalize(() =&gt; {
+        console.log({
+          transport,
+          handler,
+          durationMs: performance.now() - start,
+        });
+      }),
+    );
+  }
+}</code></pre>
+<p>Ten sam interceptor możemy przypisać do endpointu HTTP, eventu WebSocket, wywołania gRPC lub konsumowanej wiadomości. Nie korzysta z req ani res, dzięki czemu jest transport-agnostic.</p>
+<p>Pomiar obejmuje czas dalszego pipeline, nie zawsze czas dostarczenia odpowiedzi, potwierdzenia konsumpcji albo czas pojedynczego elementu w strumieniu. Dla długiego streamu finalize wykona się przy jego zakończeniu, błędzie lub anulowaniu subskrypcji.</p>
+<h4 id="kb-nest-transport-hybrid">7. Aplikacja hybrydowa i granice działania</h4>
+<p>Jeżeli jeden proces NestJS obsługuje HTTP oraz mikroserwis, warto pamiętać, że globalna konfiguracja enhancerów HTTP nie jest domyślnie dziedziczona przez podłączony mikroserwis.</p>
+<pre><code>const app = await NestFactory.create(AppModule);
+
+app.useGlobalInterceptors(
+  new LoggingInterceptor(),
+);
+
+app.connectMicroservice(
+  { transport: Transport.TCP },
+  { inheritAppConfig: true },
+);
+
+await app.startAllMicroservices();
+await app.listen(3000);</code></pre>
+<p>inheritAppConfig pozwala podłączonemu mikroserwisowi odziedziczyć globalną konfigurację guards, pipes, interceptorów i filters. Rejestruj je przed connectMicroservice(). Nie oznacza to, że każdy HTTP guard zacznie poprawnie działać dla RPC — musi uwzględniać kontekst i transport. HTTP middleware nie staje się przez to middleware RPC.</p>
+<p>GraphQL również obsługuje enhancery, ale argumenty odczytuje się np. przez GqlExecutionContext.create(context); dla field resolvers obowiązują osobne ustawienia.</p>
+<p><strong>Gdzie pipeline nie działa automatycznie?</strong></p>
+<ul><li>Zwykłe wywołanie metody serwisu przez inny serwis.</li><li>Bezpośrednie wywołanie metody kontrolera w kodzie.</li><li>Harmonogram @Cron() lub listener EventEmitter.</li><li>Procesor BullMQ — to inna integracja z NestJS niż @EventPattern().</li><li>Wychodzące wywołanie HTTP/gRPC lub bezpośrednie socket.emit().</li></ul>
+<p>W tych sytuacjach potrzebujesz odpowiednich hooków, wrapperów, mechanizmów biblioteki lub jawnych wywołań polityk biznesowych. NestInterceptor nie jest uniwersalnym proxy dla każdej metody każdego providera.</p>
+<p><strong>Najważniejszy wniosek:</strong> guards, pipes, interceptory i exception filters są enhancerami NestJS, związanymi z obsługą handlera przez framework, a nie z samym HTTP. Wspólne kontrakty umożliwiają reuse, natomiast kontekst, błędy i semantyka transportu pozostają różne. Handler wywołuje logikę biznesową wewnątrz pipeline, nie dopiero po interceptorze wyjściowym.</p>
+<p>Źródła: <a href="https://docs.nestjs.com/fundamentals/execution-context">Execution context</a> · <a href="https://docs.nestjs.com/websockets/guards">WS guards</a> · <a href="https://docs.nestjs.com/websockets/interceptors">WS interceptors</a> · <a href="https://socket.io/docs/v4/middlewares/">Socket.IO middlewares</a> · <a href="https://docs.nestjs.com/microservices/grpc">gRPC</a> · <a href="https://docs.nestjs.com/microservices/rabbitmq">RabbitMQ</a> · <a href="https://docs.nestjs.com/faq/hybrid-application">Hybrid application</a> · <a href="https://docs.nestjs.com/graphql/other-features">GraphQL</a>. Przykłady to fragmenty edukacyjne, z pominięciem części importów i zależności; nie zostały uruchomione jako kompletna aplikacja.</p>
 <h3 id="kb-nest-lifecycle-12">Źródła i zakres przykładów</h3>
 <ul><li><a href="https://docs.nestjs.com/faq/request-lifecycle">NestJS — Request lifecycle</a></li><li><a href="https://docs.nestjs.com/middleware">NestJS — Middleware</a></li><li><a href="https://docs.nestjs.com/interceptors">NestJS — Interceptors</a></li><li><a href="https://expressjs.com/en/guide/writing-middleware/">Express — Writing middleware</a></li><li><a href="https://expressjs.com/en/guide/error-handling/">Express — Error handling</a></li><li><a href="https://docs.nestjs.com/fundamentals/injection-scopes">NestJS — Injection scopes</a></li><li><a href="https://nodejs.org/api/http.html">Node.js — HTTP</a></li><li><a href="https://nodejs.org/api/async_context.html">Node.js — Async context</a></li><li><a href="https://github.com/nestjs/nest/blob/master/packages/core/router/router-execution-context.ts">NestJS source — RouterExecutionContext</a></li><li><a href="https://github.com/nestjs/nest/blob/master/packages/core/interceptors/interceptors-consumer.ts">NestJS source — InterceptorsConsumer</a></li></ul>
 <p>Przykłady są edukacyjnymi fragmentami kodu (część importów i zależności aplikacyjnych pominięto); nie zostały uruchomione jako kompletna aplikacja NestJS. Pseudokod pokazuje model wykonania, nie jest kopią implementacji frameworka.</p></section><section class="section" id="practice"><h2 id="kb-praktyka-bounded-concurrency-w-node-js">Praktyka: bounded concurrency w Node.js</h2><p>Przykład skończonego batcha; przy ciągłym źródle użyj bounded stream/queue. Nie twórz wszystkich promises przez map.</p><pre><code>async function processBatch&lt;T&gt;(
