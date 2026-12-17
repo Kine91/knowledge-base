@@ -625,6 +625,124 @@ await app.listen(3000);</code></pre>
 <p>W tych sytuacjach potrzebujesz odpowiednich hooków, wrapperów, mechanizmów biblioteki lub jawnych wywołań polityk biznesowych. NestInterceptor nie jest uniwersalnym proxy dla każdej metody każdego providera.</p>
 <p><strong>Najważniejszy wniosek:</strong> guards, pipes, interceptory i exception filters są enhancerami NestJS, związanymi z obsługą handlera przez framework, a nie z samym HTTP. Wspólne kontrakty umożliwiają reuse, natomiast kontekst, błędy i semantyka transportu pozostają różne. Handler wywołuje logikę biznesową wewnątrz pipeline, nie dopiero po interceptorze wyjściowym.</p>
 <p>Źródła: <a href="https://docs.nestjs.com/fundamentals/execution-context">Execution context</a> · <a href="https://docs.nestjs.com/websockets/guards">WS guards</a> · <a href="https://docs.nestjs.com/websockets/interceptors">WS interceptors</a> · <a href="https://socket.io/docs/v4/middlewares/">Socket.IO middlewares</a> · <a href="https://docs.nestjs.com/microservices/grpc">gRPC</a> · <a href="https://docs.nestjs.com/microservices/rabbitmq">RabbitMQ</a> · <a href="https://docs.nestjs.com/faq/hybrid-application">Hybrid application</a> · <a href="https://docs.nestjs.com/graphql/other-features">GraphQL</a>. Przykłady to fragmenty edukacyjne, z pominięciem części importów i zależności; nie zostały uruchomione jako kompletna aplikacja.</p>
+<h3 id="kb-nest-main-interceptor-use-cases">15. Interceptory — główne zastosowania i granice odpowiedzialności</h3>
+<p>Dobrze rozumiesz guarda i pipe. Doprecyzowałbym tylko jedną rzecz: pipe oprócz transformacji danych odpowiada również za ich <strong>walidację</strong> i może przerwać wykonanie przed wejściem do kontrolera.</p>
+<p>Interceptor jest natomiast bardziej uniwersalny, ponieważ otacza wykonanie handlera z obu stron. Może wpływać zarówno na jego uruchomienie, jak i na rezultat.</p>
+<pre><code>Guard — czy wolno wykonać operację?
+  ↓
+Interceptor — before (przygotowanie, pomiar, cache, kontekst)
+  Pipe — walidacja i transformacja argumentów
+  Handler / Controller / Service
+Interceptor — after (transformacja wyniku, pomiar, błędy)
+  ↓
+Response</code></pre>
+<h4 id="kb-nest-interceptor-use-list">1. Główne zastosowania interceptorów w NestJS</h4>
+<table><thead><tr><th>Zastosowanie</th><th>Przykład</th></tr></thead><tbody>
+<tr><td>Logging i monitoring</td><td>Czas wykonania handlera, metryki Prometheus</td></tr>
+<tr><td>Distributed tracing</td><td>OpenTelemetry, correlation ID</td></tr>
+<tr><td>Response transformation</td><td>Ujednolicenie formatu odpowiedzi API</td></tr>
+<tr><td>Serialization</td><td>Usunięcie pól takich jak passwordHash z odpowiedzi</td></tr>
+<tr><td>Caching</td><td>Zwrócenie wyniku z Redis bez wykonywania kontrolera</td></tr>
+<tr><td>Error mapping</td><td>Zamiana określonego błędu na właściwy wyjątek transportowy</td></tr>
+<tr><td>Timeout</td><td>Ograniczenie czasu oczekiwania na wynik</td></tr>
+<tr><td>Audit logging</td><td>Rejestrowanie operacji wykonywanych przez użytkownika</td></tr>
+<tr><td>Context management</td><td>Udostępnianie kontekstu wykonania dalszym warstwom</td></tr>
+<tr><td>Transaction management</td><td>Otoczenie wybranej operacji transakcją, przy odpowiedniej architekturze</td></tr>
+<tr><td>Headers</td><td>Dodawanie lub modyfikowanie nagłówków HTTP</td></tr>
+</tbody></table>
+<p>Większość tych zastosowań to <strong>cross-cutting concerns</strong>, czyli wymagania wspólne dla wielu endpointów, których nie chcemy powielać w każdym kontrolerze.</p>
+<h4 id="kb-nest-interceptor-client-vs-server">2. Wstrzykiwanie tokenu — NestJS czy Axios?</h4>
+<p>Tutaj warto rozróżnić dwa typy interceptorów, ponieważ mają tę samą nazwę, ale działają po różnych stronach komunikacji.</p>
+<pre><code>Service A
+  → Axios request interceptor (dodaje token)
+  → HTTP
+Service B
+  → Middleware → Guard → NestInterceptor → Handler
+  → Response
+Service A
+  → Axios response interceptor</code></pre>
+<p>Jeżeli dodawałeś Authorization: Bearer ... do wychodzących requestów, prawdopodobnie był to interceptor klienta HTTP (np. Axios), a nie NestInterceptor działający na przychodzącym request handlerze.</p>
+<pre><code>const client = axios.create({
+  baseURL: 'https://inventory.internal',
+});
+
+client.interceptors.request.use(async config =&gt; {
+  const token = await tokenProvider.getForAudience('inventory-api');
+  config.headers.set('Authorization', 'Bearer ' + token);
+  return config;
+});</code></pre>
+<p>W NestJS HttpService udostępnia instancję Axios przez axiosRef. Przykład zakłada dedykowanego klienta dla zaufanego serwisu; nie dołączaj tokenu automatycznie do dowolnych URL ani nie przekazuj tokenu użytkownika do każdej usługi bez sprawdzenia audience i zasad delegacji.</p>
+<p>Natomiast NestInterceptor może np. ustawić nagłówek odpowiedzi:</p>
+<pre><code>const res = context.switchToHttp().getResponse&lt;Response&gt;();
+res.setHeader('X-Service', 'inventory');
+return next.handle();</code></pre>
+<p>Jeżeli chcesz dodać dane do requestu przed autoryzacją, pamiętaj, że interceptor uruchamia się po guardzie. Nie jest właściwym miejscem na przygotowanie tokenu potrzebnego wcześniejszemu guardowi.</p>
+<h4 id="kb-nest-interceptor-observability">3. Logging i observability — podstawowy use case</h4>
+<p>Wyobraź sobie 30 kontrolerów i 150 endpointów. Zamiast indywidualnie implementować pomiary w każdej metodzie, rejestrujesz jeden globalny interceptor.</p>
+<pre><code>@Injectable()
+export class MetricsInterceptor implements NestInterceptor {
+  constructor(private readonly metrics: MetricsService) {}
+
+  intercept(context: ExecutionContext, next: CallHandler) {
+    const handler = context.getClass().name + '.' +
+      context.getHandler().name;
+    const start = performance.now();
+
+    return next.handle().pipe(
+      finalize(() =&gt; {
+        this.metrics.observeHandlerDuration(
+          handler,
+          (performance.now() - start) / 1000,
+        );
+      }),
+    );
+  }
+}</code></pre>
+<p>W praktyce w ten sposób możesz mierzyć p50, p95 i p99 czasu handlerów, identyfikować wolne operacje oraz rejestrować liczbę błędów. Nie używaj jako etykiet metryk userId, requestId ani surowych URL zawierających identyfikatory (wysoka kardynalność). Nie loguj tokenów ani poufnych payloadów.</p>
+<p>Interceptor mierzy dalszy pipeline NestJS, a nie cały request HTTP; access log obejmujący również odrzucone przez guard requesty umieść wcześniej, np. w middleware. Distributed tracing często lepiej oprzeć na automatycznej instrumentacji OpenTelemetry od granicy transportu, uzupełniając ją o własne spany operacji biznesowych.</p>
+<h4 id="kb-nest-interceptor-response">4. Response transformation i serialization</h4>
+<pre><code>return next.handle().pipe(
+  map(data =&gt; ({ data }))
+);</code></pre>
+<p>Przykład: kontroler zwraca listę urządzeń, a interceptor zapewnia wspólny format odpowiedzi { data: [...] }. Dodatkowo Nest udostępnia ClassSerializerInterceptor, który może wykorzystać dekoratory class-transformer, np. @Exclude().</p>
+<pre><code>class UserResponseDto {
+  id: string;
+  email: string;
+
+  @Exclude()
+  passwordHash: string;
+}</code></pre>
+<p>To działa przy poprawnie skonfigurowanej serializacji i obiektach odpowiedniego typu; nie zakładaj, że dekorator na klasie usunie pole z dowolnego plain object zwróconego przez ORM. Bezpieczniej w ogóle nie pobierać lub nie mapować hasła do publicznego DTO. Unikaj globalnego opakowywania plików, streamów i odpowiedzi 204.</p>
+<h4 id="kb-nest-interceptor-cache">5. Caching — interceptor może przejąć wykonanie</h4>
+<p>Przykład pokazujący ideę (bez implementacji zapisu cache):</p>
+<pre><code>const cached = await this.cache.get(cacheKey);
+if (cached !== undefined) {
+  return of(cached);
+}
+return next.handle();</code></pre>
+<p>Przy cache hit interceptor nie uruchamia dalszych pipes ani kontrolera. To ważna różnica względem typowego guarda: guard podejmuje decyzję o dostępie, interceptor może dostarczyć alternatywny rezultat. Nest udostępnia również gotowy CacheInterceptor.</p>
+<p>W produkcji trzeba zapewnić poprawny cache key, TTL, invalidację i izolację tenantów/użytkowników; cache nie może omijać wymaganej walidacji ani autoryzacji zasobu.</p>
+<h4 id="kb-nest-interceptor-errors">6. Error mapping, timeout i resilience</h4>
+<pre><code>return next.handle().pipe(
+  timeout({ first: 3000 }),
+  catchError(error =&gt; {
+    if (error instanceof TimeoutError) {
+      return throwError(() =&gt; new GatewayTimeoutException());
+    }
+    return throwError(() =&gt; error);
+  }),
+);</code></pre>
+<p>Przykład dotyczy HTTP z pojedynczym wynikiem i budżetem oczekiwania na zależność downstream. Można mapować błędy, zbierać metryki błędów albo zaimplementować kontrolowany fallback. Exception filter odpowiada za końcowe mapowanie nieobsłużonego wyjątku na odpowiedź transportową.</p>
+<p>Timeout RxJS sam nie anuluje operacji w DB ani niedającego się anulować Promise. Nie dodawaj ogólnego retry na każdym handlerze — może ponownie wykonać zapis w bazie lub publikację eventu.</p>
+<h4 id="kb-nest-interceptor-audit-transactions">7. Audit log i transakcje — zastosowania wymagające ostrożności</h4>
+<p>Audit log może rejestrować kto, kiedy i jaką operację wykonał, np. zmianę konfiguracji urządzenia. Interceptor pozwala ujednolicić techniczny zapis zdarzeń i błędów. Jednak jeżeli wpis audytowy ma stanowić trwały dowód zmiany biznesowej, zapisuj go atomowo razem ze zmianą (np. w tej samej transakcji albo w transactional outbox). Zakończenie Observable nie dowodzi samo w sobie commitu, a tap(async ...) nie czeka na zakończenie Promise.</p>
+<p>Interceptor może też otwierać transakcję przed handlerem, a commit/rollback wykonywać zależnie od wyniku, ale wszystkie operacje muszą rzeczywiście korzystać z tego samego transactional EntityManager/klienta. Nie obejmuj automatycznie każdego requestu transakcją, szczególnie gdy handler wykonuje zewnętrzne I/O lub streamuje dane. Najczęściej preferowałbym jawne granice transakcji na poziomie use case, np. przy tworzeniu zamówienia z pozycjami.</p>
+<h4 id="kb-nest-interceptor-selection">8. Jak myśleć o interceptorze na poziomie seniora?</h4>
+<table><thead><tr><th>Jeżeli chcę...</th><th>Wybieram</th></tr></thead><tbody>
+<tr><td>Odmówić dostępu</td><td>Guard</td></tr><tr><td>Sprawdzić lub przekształcić argument handlera</td><td>Pipe</td></tr><tr><td>Przygotować request przed guardami</td><td>Middleware</td></tr><tr><td>Zmienić wynik handlera lub kontrolować jego wykonanie</td><td>Interceptor</td></tr><tr><td>Zareagować na nieobsłużony wyjątek</td><td>Exception filter</td></tr><tr><td>Dodać token do wychodzącego HTTP requestu</td><td>Interceptor klienta HTTP</td></tr><tr><td>Wykonać regułę biznesową</td><td>Service / use case</td></tr>
+</tbody></table>
+<p><strong>Najważniejsze:</strong> interceptor nie służy wyłącznie do modyfikacji nagłówków. Jest mechanizmem otaczającym wykonanie handlera, który może obserwować, zmieniać, opóźniać lub nawet zastąpić wykonywaną operację. Najbardziej uniwersalne zastosowania to observability, transformacja odpowiedzi i cache.</p>
+<p>Źródła: <a href="https://docs.nestjs.com/interceptors">NestJS Interceptors</a> · <a href="https://docs.nestjs.com/techniques/serialization">Serialization</a> · <a href="https://docs.nestjs.com/techniques/caching">Caching</a> · <a href="https://axios-http.com/docs/interceptors">Axios Interceptors</a> · <a href="https://docs.nestjs.com/techniques/http-module">NestJS HTTP client</a>. Przykłady to fragmenty edukacyjne, z pominięciem części importów i zależności; nie zostały uruchomione jako kompletna aplikacja.</p>
 <h3 id="kb-nest-lifecycle-12">Źródła i zakres przykładów</h3>
 <ul><li><a href="https://docs.nestjs.com/faq/request-lifecycle">NestJS — Request lifecycle</a></li><li><a href="https://docs.nestjs.com/middleware">NestJS — Middleware</a></li><li><a href="https://docs.nestjs.com/interceptors">NestJS — Interceptors</a></li><li><a href="https://expressjs.com/en/guide/writing-middleware/">Express — Writing middleware</a></li><li><a href="https://expressjs.com/en/guide/error-handling/">Express — Error handling</a></li><li><a href="https://docs.nestjs.com/fundamentals/injection-scopes">NestJS — Injection scopes</a></li><li><a href="https://nodejs.org/api/http.html">Node.js — HTTP</a></li><li><a href="https://nodejs.org/api/async_context.html">Node.js — Async context</a></li><li><a href="https://github.com/nestjs/nest/blob/master/packages/core/router/router-execution-context.ts">NestJS source — RouterExecutionContext</a></li><li><a href="https://github.com/nestjs/nest/blob/master/packages/core/interceptors/interceptors-consumer.ts">NestJS source — InterceptorsConsumer</a></li></ul>
 <p>Przykłady są edukacyjnymi fragmentami kodu (część importów i zależności aplikacyjnych pominięto); nie zostały uruchomione jako kompletna aplikacja NestJS. Pseudokod pokazuje model wykonania, nie jest kopią implementacji frameworka.</p></section><section class="section" id="practice"><h2 id="kb-praktyka-bounded-concurrency-w-node-js">Praktyka: bounded concurrency w Node.js</h2><p>Przykład skończonego batcha; przy ciągłym źródle użyj bounded stream/queue. Nie twórz wszystkich promises przez map.</p><pre><code>async function processBatch&lt;T&gt;(
