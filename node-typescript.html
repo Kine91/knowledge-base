@@ -1,4 +1,4 @@
-<!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Event loop, typy, runtime validation, concurrency"><title>Node.js i TypeScript — runtime i zaawansowane typowanie · Senior Engineering KB</title><link rel="stylesheet" href="styles.css"><meta name="kb-category" content="Backend"><script src="site.js" defer></script></head><body><header class="kb-mobile-bar" aria-label="Nawigacja mobilna"><button type="button" class="kb-icon-button" id="kb-menu-toggle" aria-label="Otwórz menu rozdziałów" aria-expanded="false" aria-controls="kb-sidebar"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>Menu</span></button><a class="kb-mobile-brand" href="index.html">Engineering KB</a><button type="button" class="kb-icon-button kb-search-trigger" aria-label="Szukaj w bazie wiedzy"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg></button></header><div class="layout"><aside class="sidebar" id="kb-sidebar"><strong>Senior Engineering KB</strong><button type="button" class="kb-search-trigger kb-search-sidebar"><span>Szukaj w bazie</span><kbd>Ctrl / ⌘ K</kbd></button><nav aria-label="Rozdziały"><a href="index.html">⌂ Spis treści</a><section class="kb-nav-group kb-group-cloud" aria-label="Cloud"><h2>Cloud <span>7</span></h2><a href="aws.html">AWS — architektura</a><a href="lambda.html">Lambda</a><a href="api-gateway.html">API Gateway</a><a href="compute.html">ECS / Fargate / EC2</a><a href="messaging.html">SQS / SNS / EventBridge</a><a href="s3.html">S3</a><a href="aws-security.html">IAM / VPC / RDS</a></section><section class="kb-nav-group kb-group-backend" aria-label="Backend"><h2>Backend <span>9</span></h2><a href="node-typescript.html" aria-current="page">Node.js / runtime</a><a href="backend-api.html">Backend API</a><a href="postgres.html">PostgreSQL</a><a href="postgres-performance.html">PostgreSQL performance &amp; design</a><a href="database-indexes.html">Database indexes</a><a href="concurrency.html">Concurrency control</a><a href="nosql.html">NoSQL / MongoDB / DocumentDB</a><a href="data-messaging.html">DynamoDB / Redis / Kafka</a><a href="sap.html">SAP integration</a></section><section class="kb-nav-group kb-group-frontend" aria-label="Frontend"><h2>Frontend <span>2</span></h2><a href="react.html">React / frontend</a><a href="nextjs.html">Next.js / App Router</a></section><section class="kb-nav-group kb-group-general" aria-label="General"><h2>General <span>6</span></h2><a href="architecture.html">Mikroserwisy / system design</a><a href="patterns.html">Clean Code / Design Patterns</a><a href="typescript.html">TypeScript</a><a href="testing.html">Testowanie</a><a href="operations.html">Observability / SRE</a><a href="interview.html">Case study: system zamówień</a></section></nav></aside><main><div class="eyebrow">Engineering / Deep dive</div><h1>Node.js i TypeScript — runtime i zaawansowane typowanie</h1><p class="lead">Event loop, libuv, pamięć, streams, concurrency, typy i granice aplikacji</p><div class="toplinks"><a href="#s1">1. Event loop, libuv i scheduling</a><a href="#s2">2. Worker threads, processes i streams</a><a href="#s3">3. Concurrency, cancellation i błędy</a><a href="#s4">4. Pamięć, GC i diagnostyka</a><a href="#s5">5. TypeScript: structural typing i soundness</a><a href="#s6">6. Runtime validation, moduły i kontrakty</a><a href="#s7">7. Backend API i NestJS/Express</a><a href="#practice">Praktyka</a><a href="#senior-node">Senior Node.js — production deep dive</a><a href="#javascript-evolution">ES2020–ES2026 i system modułów</a></div><section class="section" id="s1"><h2 id="kb-1-event-loop-libuv-i-scheduling">1. Event loop, libuv i scheduling</h2><div>JS głównego isolate wykonuje jeden callback naraz. libuv obsługuje gotowość socketów przez OS, a część operacji (fs, dns.lookup, crypto, zlib) używa thread pool. Promise nie tworzy wątku. Fazy event loop: timers, pending callbacks, poll, check (setImmediate), close; szczegóły timerów zależą od wersji libuv. process.nextTick i microtask queue są opróżniane między callbackami; rekurencyjny nextTick lub microtasks mogą zagłodzić I/O. Kolejność top-level nextTick/Promise może się różnić CJS/ESM. setTimeout(fn,0) nie gwarantuje natychmiastowego wykonania. CPU-heavy JSON.parse, regex ReDoS, synchroniczne crypto blokują wszystkie requesty w procesie. Mierz eventLoopUtilization i monitorEventLoopDelay, nie tylko CPU. Zwiększenie UV_THREADPOOL_SIZE pomaga tylko jeśli pool jest bottleneckiem i host ma zasoby.</div></section><section class="section" id="s2"><h2 id="kb-2-worker-threads-processes-i-streams">2. Worker threads, processes i streams</h2><div>worker_threads mają osobny V8 isolate, komunikacja przez structured clone/transferable ArrayBuffer, SharedArrayBuffer wymaga synchronizacji Atomics. Pool workerów zamiast tworzenia jednego per request; koszt kopiowania może zdominować małe joby. Child process daje osobny OS process i failure domain. Scale horizontal przez kontenery, unikaj sticky state. Stream backpressure: writable.write() false → czekaj na drain, highWaterMark to próg buforowania, nie hard limit. pipeline propaguje błędy i sprząta streamy; nie bufferuj całego pliku.</div><pre><code>import { pipeline } from "node:stream/promises";
+<!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Event loop, typy, runtime validation, concurrency"><title>Node.js i TypeScript — runtime i zaawansowane typowanie · Senior Engineering KB</title><link rel="stylesheet" href="styles.css"><meta name="kb-category" content="Backend"><script src="site.js" defer></script></head><body><header class="kb-mobile-bar" aria-label="Nawigacja mobilna"><button type="button" class="kb-icon-button" id="kb-menu-toggle" aria-label="Otwórz menu rozdziałów" aria-expanded="false" aria-controls="kb-sidebar"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>Menu</span></button><a class="kb-mobile-brand" href="index.html">Engineering KB</a><button type="button" class="kb-icon-button kb-search-trigger" aria-label="Szukaj w bazie wiedzy"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg></button></header><div class="layout"><aside class="sidebar" id="kb-sidebar"><strong>Senior Engineering KB</strong><button type="button" class="kb-search-trigger kb-search-sidebar"><span>Szukaj w bazie</span><kbd>Ctrl / ⌘ K</kbd></button><nav aria-label="Rozdziały"><a href="index.html">⌂ Spis treści</a><section class="kb-nav-group kb-group-cloud" aria-label="Cloud"><h2>Cloud <span>7</span></h2><a href="aws.html">AWS — architektura</a><a href="lambda.html">Lambda</a><a href="api-gateway.html">API Gateway</a><a href="compute.html">ECS / Fargate / EC2</a><a href="messaging.html">SQS / SNS / EventBridge</a><a href="s3.html">S3</a><a href="aws-security.html">IAM / VPC / RDS</a></section><section class="kb-nav-group kb-group-backend" aria-label="Backend"><h2>Backend <span>9</span></h2><a href="node-typescript.html" aria-current="page">Node.js / runtime</a><a href="backend-api.html">Backend API</a><a href="postgres.html">PostgreSQL</a><a href="postgres-performance.html">PostgreSQL performance &amp; design</a><a href="database-indexes.html">Database indexes</a><a href="concurrency.html">Concurrency control</a><a href="nosql.html">NoSQL / MongoDB / DocumentDB</a><a href="data-messaging.html">DynamoDB / Redis / Kafka</a><a href="sap.html">SAP integration</a></section><section class="kb-nav-group kb-group-frontend" aria-label="Frontend"><h2>Frontend <span>2</span></h2><a href="react.html">React / frontend</a><a href="nextjs.html">Next.js / App Router</a></section><section class="kb-nav-group kb-group-general" aria-label="General"><h2>General <span>6</span></h2><a href="architecture.html">Mikroserwisy / system design</a><a href="patterns.html">Clean Code / Design Patterns</a><a href="typescript.html">TypeScript</a><a href="testing.html">Testowanie</a><a href="operations.html">Observability / SRE</a><a href="interview.html">Case study: system zamówień</a></section></nav></aside><main><div class="eyebrow">Engineering / Deep dive</div><h1>Node.js i TypeScript — runtime i zaawansowane typowanie</h1><p class="lead">Event loop, libuv, pamięć, streams, concurrency, typy i granice aplikacji</p><div class="toplinks"><a href="#s1">1. Event loop, libuv i scheduling</a><a href="#s2">2. Worker threads, processes i streams</a><a href="#s3">3. Concurrency, cancellation i błędy</a><a href="#s4">4. Pamięć, GC i diagnostyka</a><a href="#s5">5. TypeScript: structural typing i soundness</a><a href="#s6">6. Runtime validation, moduły i kontrakty</a><a href="#s7">7. Backend API i NestJS/Express</a><a href="#nestjs-lifecycle">Middleware / Interceptors / Request Lifecycle</a><a href="#practice">Praktyka</a><a href="#senior-node">Senior Node.js — production deep dive</a><a href="#javascript-evolution">ES2020–ES2026 i system modułów</a></div><section class="section" id="s1"><h2 id="kb-1-event-loop-libuv-i-scheduling">1. Event loop, libuv i scheduling</h2><div>JS głównego isolate wykonuje jeden callback naraz. libuv obsługuje gotowość socketów przez OS, a część operacji (fs, dns.lookup, crypto, zlib) używa thread pool. Promise nie tworzy wątku. Fazy event loop: timers, pending callbacks, poll, check (setImmediate), close; szczegóły timerów zależą od wersji libuv. process.nextTick i microtask queue są opróżniane między callbackami; rekurencyjny nextTick lub microtasks mogą zagłodzić I/O. Kolejność top-level nextTick/Promise może się różnić CJS/ESM. setTimeout(fn,0) nie gwarantuje natychmiastowego wykonania. CPU-heavy JSON.parse, regex ReDoS, synchroniczne crypto blokują wszystkie requesty w procesie. Mierz eventLoopUtilization i monitorEventLoopDelay, nie tylko CPU. Zwiększenie UV_THREADPOOL_SIZE pomaga tylko jeśli pool jest bottleneckiem i host ma zasoby.</div></section><section class="section" id="s2"><h2 id="kb-2-worker-threads-processes-i-streams">2. Worker threads, processes i streams</h2><div>worker_threads mają osobny V8 isolate, komunikacja przez structured clone/transferable ArrayBuffer, SharedArrayBuffer wymaga synchronizacji Atomics. Pool workerów zamiast tworzenia jednego per request; koszt kopiowania może zdominować małe joby. Child process daje osobny OS process i failure domain. Scale horizontal przez kontenery, unikaj sticky state. Stream backpressure: writable.write() false → czekaj na drain, highWaterMark to próg buforowania, nie hard limit. pipeline propaguje błędy i sprząta streamy; nie bufferuj całego pliku.</div><pre><code>import { pipeline } from "node:stream/promises";
 import { createReadStream, createWriteStream } from "node:fs";
 import { createGzip } from "node:zlib";
 await pipeline(createReadStream("input"), createGzip(),
@@ -7,7 +7,321 @@ type OrderId = Brand&lt;string,"OrderId"&gt;;
 type Result&lt;T&gt; =
   | { ok: true; value: T }
   | { ok: false; code: "NOT_FOUND" | "CONFLICT" };
-function assertNever(x: never): never { throw new Error(String(x)); }</code></pre><div>Discriminated unions modelują dozwolone stany zamiast boolean flag combinations; exhaustive switch z never. Generics preserve relację między typami, constraints ograniczają możliwe operacje; conditional types dystrybuują po naked union, [T] extends [U] zapobiega dystrybucji. mapped types, keyof, indexed access, infer, satisfies i as const pomagają zachować typy literalne. Nie buduj type-level frameworku, jeśli utrudnia czytelność i czas kompilacji.</div></section><section class="section" id="s6"><h2 id="kb-6-runtime-validation-moduly-i-kontrakty">6. Runtime validation, moduły i kontrakty</h2><div>HTTP/SQS/SAP/DB są trust boundaries. Parsuj unknown przez schema (Zod/Valibot/JSON Schema), rozdziel walidację formatu od invariantów domeny i autoryzacji. Typy generowane z OpenAPI redukują drift, ale nie walidują runtime. DTO transportowe, domena i persistence mają różne lifecycle. Date/timezone, bigint i decimal: JSON nie serializuje bigint domyślnie, JS number traci precyzję dużych integer i pieniędzy; stosuj integer minor units w bezpiecznym zakresie lub decimal/string. ESM vs CJS: package type, exports, import resolution i TS moduleResolution NodeNext; testuj rzeczywisty output, nie tylko ts-node/bundler. Nie mieszaj importów type-only z runtime side effects. Lockfile, npm/pnpm audit, SBOM i minimalny obraz runtime ograniczają ryzyko supply chain.</div></section><section class="section" id="s7"><h2 id="kb-7-backend-api-i-nestjs-express">7. Backend API i NestJS/Express</h2><div>Controller mapuje HTTP na use case; validation pipe/DTO waliduje wejście, guard sprawdza auth, interceptor obsługuje cross-cutting concern, exception filter mapuje błędy na spójny kontrakt. W Nest singleton jest default: request-scoped provider zwiększa koszt i może propagować scope do zależnych providerów. Nie przechowuj current user w singletonie. W Express async error handling zależy od wersji, centralny middleware nie powinien ujawniać stacków. OpenAPI, pagination, idempotency, ETag/If-Match dla optimistic concurrency, 409/412 zgodnie z kontraktem. SQL parametryzowany, allowlist dynamicznych pól sortowania; ograniczenia body i rate per tenant. Dla background jobs nie uruchamiaj nieawaitowanej pracy po wysłaniu odpowiedzi; trwałe przyjęcie do kolejki/outbox. <a href="postgres.html">Transakcje</a> · <a href="architecture.html">Resilience</a>.</div></section><section class="section" id="practice"><h2 id="kb-praktyka-bounded-concurrency-w-node-js">Praktyka: bounded concurrency w Node.js</h2><p>Przykład skończonego batcha; przy ciągłym źródle użyj bounded stream/queue. Nie twórz wszystkich promises przez map.</p><pre><code>async function processBatch&lt;T&gt;(
+function assertNever(x: never): never { throw new Error(String(x)); }</code></pre><div>Discriminated unions modelują dozwolone stany zamiast boolean flag combinations; exhaustive switch z never. Generics preserve relację między typami, constraints ograniczają możliwe operacje; conditional types dystrybuują po naked union, [T] extends [U] zapobiega dystrybucji. mapped types, keyof, indexed access, infer, satisfies i as const pomagają zachować typy literalne. Nie buduj type-level frameworku, jeśli utrudnia czytelność i czas kompilacji.</div></section><section class="section" id="s6"><h2 id="kb-6-runtime-validation-moduly-i-kontrakty">6. Runtime validation, moduły i kontrakty</h2><div>HTTP/SQS/SAP/DB są trust boundaries. Parsuj unknown przez schema (Zod/Valibot/JSON Schema), rozdziel walidację formatu od invariantów domeny i autoryzacji. Typy generowane z OpenAPI redukują drift, ale nie walidują runtime. DTO transportowe, domena i persistence mają różne lifecycle. Date/timezone, bigint i decimal: JSON nie serializuje bigint domyślnie, JS number traci precyzję dużych integer i pieniędzy; stosuj integer minor units w bezpiecznym zakresie lub decimal/string. ESM vs CJS: package type, exports, import resolution i TS moduleResolution NodeNext; testuj rzeczywisty output, nie tylko ts-node/bundler. Nie mieszaj importów type-only z runtime side effects. Lockfile, npm/pnpm audit, SBOM i minimalny obraz runtime ograniczają ryzyko supply chain.</div></section><section class="section" id="s7"><h2 id="kb-7-backend-api-i-nestjs-express">7. Backend API i NestJS/Express</h2><div>Controller mapuje HTTP na use case; validation pipe/DTO waliduje wejście, guard sprawdza auth, interceptor obsługuje cross-cutting concern, exception filter mapuje błędy na spójny kontrakt. W Nest singleton jest default: request-scoped provider zwiększa koszt i może propagować scope do zależnych providerów. Nie przechowuj current user w singletonie. W Express async error handling zależy od wersji, centralny middleware nie powinien ujawniać stacków. OpenAPI, pagination, idempotency, ETag/If-Match dla optimistic concurrency, 409/412 zgodnie z kontraktem. SQL parametryzowany, allowlist dynamicznych pól sortowania; ograniczenia body i rate per tenant. Dla background jobs nie uruchamiaj nieawaitowanej pracy po wysłaniu odpowiedzi; trwałe przyjęcie do kolejki/outbox. <a href="postgres.html">Transakcje</a> · <a href="architecture.html">Resilience</a>.</div></section><section class="section" id="nestjs-lifecycle"><h2 id="kb-node-nest-middleware-interceptors-request-lifecycle">Node.js / NestJS — Middleware, Interceptors i Request Lifecycle</h2>
+<h3 id="kb-nest-lifecycle-1">1. Od Node.js do NestJS</h3>
+<p>Zacznijmy od rozróżnienia trzech warstw, ponieważ często ich odpowiedzialności są mylone.</p>
+<table><thead><tr><th>Warstwa</th><th>Odpowiedzialność</th></tr></thead><tbody><tr><td>Node.js</td><td>Obsługa połączeń, HTTP, socketów, streamów i event loop</td></tr><tr><td>Express / Fastify</td><td>Routing, middleware lub hooks, parsowanie requestów</td></tr><tr><td>NestJS</td><td>Kontener DI, kontrolery, guards, pipes, interceptory, exception filters</td></tr></tbody></table>
+<p>NestJS korzysta z adaptera HTTP, który integruje framework z konkretną implementacją serwera HTTP, np. Express lub Fastify.</p>
+<p>W najprostszym Node.js nie istnieje wbudowany mechanizm middleware taki jak w Expressie.</p>
+<pre><code class="language-typescript">import { createServer } from 'node:http';
+
+const server = createServer((req, res) =&gt; {
+  res.statusCode = 200;
+  res.end('Hello world');
+});
+
+server.listen(3000);</code></pre>
+<p>Funkcja przekazana do <code>createServer()</code> obsługuje request. Node.js dostarcza obiekty <code>IncomingMessage</code> oraz <code>ServerResponse</code>.</p>
+<p>To Express implementuje mechanizm przekazywania requestu pomiędzy kolejnymi funkcjami, natomiast NestJS dodaje własny mechanizm zarządzania wykonaniem kontrolera.</p>
+<h3 id="kb-nest-lifecycle-2">2. Middleware — jak działa pod spodem?</h3>
+<p>Middleware to funkcja wykonująca się w ramach obsługi requestu przez warstwę HTTP. Najważniejszym elementem w Expressie jest <code>next()</code>: funkcja przekazana przez router, która uruchamia dalszą część pipeline.</p>
+<pre><code class="language-typescript">app.use((req, res, next) =&gt; {
+  console.log('A: before');
+  next();
+  console.log('A: after');
+});
+
+app.use((req, res, next) =&gt; {
+  console.log('B: before');
+  next();
+  console.log('B: after');
+});
+
+app.get('/orders', async (req, res) =&gt; {
+  console.log('Controller: start');
+  const orders = await orderService.findAll();
+  console.log('Controller: end');
+  res.json(orders);
+});</code></pre>
+<p>Typowy wynik dla asynchronicznego wywołania:</p>
+<pre><code class="language-text">A: before
+B: before
+Controller: start
+B: after
+A: after
+Controller: end</code></pre>
+<p><strong>Dlaczego?</strong> <code>next()</code> nie jest Promise reprezentującym zakończenie obsługi requestu. Uruchamia kolejne dopasowane funkcje, ale gdy kontroler dochodzi do <code>await</code>, kontrola wraca do stosu wywołań JavaScript. Dlatego kod po <code>next()</code> może wykonać się jeszcze przed zakończeniem kontrolera. <code>await next()</code> w Expressie tego nie naprawi (inaczej niż w Koa).</p>
+<p>Uproszczony model routera (nie rzeczywisty kod Express):</p>
+<pre><code class="language-typescript">function dispatch(req, res, layers) {
+  let index = 0;
+
+  function next(error?) {
+    if (error) return handleError(error, req, res);
+
+    const layer = layers[index++];
+    if (!layer) return res.end('Not found');
+
+    if (!layer.matches(req)) return next();
+
+    try {
+      const result = layer.handle(req, res, next);
+      Promise.resolve(result).catch(next);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  next();
+}</code></pre>
+<p>Router przechowuje listę warstw (middleware, route handlers), dopasowuje je do requestu i przesuwa indeks. Każdy request ma niezależny stan przechodzenia przez pipeline. Nie tworzy to osobnego wątku dla requestu.</p>
+<p>To przykład koncepcyjny: prawdziwy router obsługuje m.in. zagnieżdżone routery, parametry ścieżek, kolejne error-handlery oraz specjalne warianty <code>next</code>. Express 5 automatycznie przekazuje odrzucone Promise zwrócone z handlera do ścieżki błędów; w Express 4 trzeba jawnie przekazywać błędy z pracy asynchronicznej.</p>
+<p>Middleware może:</p>
+<ul><li>przekazać kontrolę przez <code>next()</code>;</li><li>zakończyć request, np. <code>return res.status(429).send(...)</code>;</li><li>przekazać błąd, np. <code>next(error)</code>.</li></ul>
+<p>Brak odpowiedzi i brak <code>next()</code> pozostawia request oczekujący. Wywołanie <code>next()</code> dwukrotnie lub wysłanie odpowiedzi, a potem <code>next()</code>, może doprowadzić do wykonania niezamierzonych operacji i błędu wysłanych już nagłówków.</p>
+<h3 id="kb-nest-lifecycle-3">3. Middleware w NestJS — DI, rejestracja i pomiar HTTP</h3>
+<p>NestJS może zarejestrować middleware jako funkcję lub klasę. Klasa zarządzana przez framework może korzystać z Dependency Injection. Poniższe przykłady zakładają adapter Express.</p>
+<pre><code class="language-typescript">import { Injectable, NestMiddleware, Logger } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
+import { performance } from 'node:perf_hooks';
+import type { Request, Response, NextFunction } from 'express';
+
+@Injectable()
+export class HttpLoggingMiddleware implements NestMiddleware {
+  private readonly logger = new Logger(HttpLoggingMiddleware.name);
+
+  use(req: Request, res: Response, next: NextFunction) {
+    const requestId = randomUUID();
+    const start = performance.now();
+
+    res.setHeader('x-request-id', requestId);
+
+    res.once('finish', () =&gt; {
+      this.logger.log({
+        requestId,
+        method: req.method,
+        status: res.statusCode,
+        durationMs: performance.now() - start,
+      });
+    });
+
+    res.once('close', () =&gt; {
+      if (!res.writableFinished) {
+        this.logger.warn({ requestId, event: 'aborted' });
+      }
+    });
+
+    next();
+  }
+}</code></pre>
+<pre><code class="language-typescript">import { Module, NestModule, MiddlewareConsumer } from '@nestjs/common';
+
+@Module({
+  controllers: [OrdersController],
+})
+export class OrdersModule implements NestModule {
+  configure(consumer: MiddlewareConsumer) {
+    consumer
+      .apply(HttpLoggingMiddleware)
+      .forRoutes(OrdersController);
+  }
+}</code></pre>
+<p>Middleware można także wykluczyć dla określonych ścieżek przez <code>exclude()</code> albo zarejestrować funkcję globalnie przez <code>app.use()</code>. Middleware z <code>MiddlewareConsumer</code> jest zarządzane przez Nest; zwykła funkcja z <code>app.use()</code> jest rejestrowana na platformie HTTP i nie otrzymuje automatycznego Nest DI.</p>
+<p><strong>Dlaczego używamy eventu finish?</strong> W przeciwieństwie do instrukcji po <code>next()</code>, <code>finish</code> informuje o przekazaniu kompletnej odpowiedzi do systemu operacyjnego. Nie oznacza, że klient ją odebrał. <code>close</code> może oznaczać także przedwczesne zakończenie połączenia, dlatego sprawdzamy <code>writableFinished</code>.</p>
+<p>Taki pomiar obejmuje dalszą obsługę HTTP, łącznie z guardami, walidacją i generowaniem odpowiedzi, o ile middleware wykonało się wcześniej. Nie obejmuje elementów pipeline wykonanych przed nim, np. ewentualnego body parsera, ani czasu sieci przed dotarciem requestu na serwer.</p>
+<p>W Fastify nie należy automatycznie zakładać zgodności <code>Request</code> i <code>Response</code> z Expressem. Native hooks Fastify mają inny lifecycle i typy; Nest guards, pipes i interceptory pozostają abstrakcjami frameworka.</p>
+<h3 id="kb-nest-lifecycle-4">4. Pełny request lifecycle w NestJS</h3>
+<p>Dla typowego requestu HTTP, który trafia do kontrolera i kończy się powodzeniem:</p>
+<pre><code class="language-text">Request
+   ↓
+Middleware: global → module
+   ↓
+Guards: global → controller → route
+   ↓
+Global interceptor         [before]
+  Controller interceptor  [before]
+    Route interceptor      [before]
+      Pipes
+      Controller → Service → Database
+    Route interceptor      [after]
+  Controller interceptor  [after]
+Global interceptor         [after]
+   ↓
+Serialization / HTTP response
+   ↓
+Client</code></pre>
+<p>Exception filters nie są obowiązkowym etapem każdego requestu: wykonują się, jeśli wyjątek dotrze do warstwy obsługi błędów. Interceptory działają jak zagnieżdżone wrappery — pierwszy na wejściu jest ostatni na wyjściu (FILO).</p>
+<p>Guards wykonują się przed interceptorami i pipes. Guard nie może zakładać, że body zostało już zwalidowane przez DTO. Pipes odpowiadają za parametry przekazywane metodzie kontrolera, nie za dowolną modyfikację całego obiektu request.</p>
+<p>Service nie stanowi samodzielnego etapu frameworka: to zwykły provider wywoływany przez kontroler lub inne serwisy.</p>
+<h3 id="kb-nest-lifecycle-5">5. Interceptor — mechanizm AOP i RxJS</h3>
+<p>Interceptor otacza wykonanie następnej części pipeline NestJS. Ma dostęp do <code>ExecutionContext</code>, który zawiera informacje o rodzaju transportu, klasie kontrolera i metodzie obsługującej request.</p>
+<pre><code class="language-typescript">import {
+  Injectable, NestInterceptor, ExecutionContext, CallHandler,
+} from '@nestjs/common';
+import { Observable, finalize, tap } from 'rxjs';
+import { performance } from 'node:perf_hooks';
+
+@Injectable()
+export class HandlerTimingInterceptor implements NestInterceptor {
+  intercept(context: ExecutionContext, next: CallHandler): Observable&lt;unknown&gt; {
+    const handler = context.getHandler().name;
+    const controller = context.getClass().name;
+    const start = performance.now();
+
+    return next.handle().pipe(
+      tap({
+        error: err =&gt; console.error({ controller, handler, err: err.name }),
+      }),
+      finalize(() =&gt; {
+        console.log({
+          controller,
+          handler,
+          durationMs: performance.now() - start,
+        });
+      }),
+    );
+  }
+}</code></pre>
+<p><code>next.handle()</code> nie jest odpowiednikiem Expressowego <code>next()</code>. Zwraca Observable reprezentujące dalsze wykonanie pipeline. Nest buduje i konsumuje ten strumień; nie wywołujemy samodzielnie <code>subscribe()</code>.</p>
+<ul><li><code>tap()</code> pozwala wykonywać efekty uboczne dla emisji, błędu lub zakończenia.</li><li><code>map()</code> transformuje emitowane wartości.</li><li><code>catchError()</code> może obsłużyć lub zmienić błąd.</li><li><code>finalize()</code> uruchamia cleanup po zakończeniu, błędzie lub anulowaniu subskrypcji.</li></ul>
+<p>Pomiar interceptorowy obejmuje dalsze interceptory, pipes oraz logikę kontrolera, ale nie wcześniejsze middleware i guards. Nie jest też gwarantowanym pomiarem czasu wysłania odpowiedzi HTTP: strumień może się zakończyć przed zakończeniem transmisji, a obsługa wyjątku przez filter może nastąpić później.</p>
+<h3 id="kb-nest-lifecycle-6">6. Co NestJS robi wewnętrznie?</h3>
+<p>Podczas inicjalizacji Nest odczytuje metadane zapisane przez dekoratory, rozwiązuje zależności DI i rejestruje na adapterze HTTP funkcje obsługujące endpointy. Gdy request trafia do endpointu, Nest uruchamia przygotowaną funkcję pośredniczącą, a nie samą metodę kontrolera bezpośrednio.</p>
+<p>W kodzie źródłowym frameworka warto prześledzić <code>RouterExecutionContext</code> oraz <code>InterceptorsConsumer</code>. Pierwsza część przygotowuje kontekst wykonania, guards i handler z pipes. Druga odpowiada za otoczenie handlera łańcuchem interceptorów.</p>
+<p>Uproszczony model koncepcyjny:</p>
+<pre><code class="language-typescript">import {
+  defer, from, isObservable, of, mergeMap, lastValueFrom,
+} from 'rxjs';
+
+function compose(interceptors, context, invokeController) {
+  function run(index) {
+    return defer(() =&gt; {
+      const interceptor = interceptors[index];
+
+      if (!interceptor) {
+        return from(Promise.resolve().then(invokeController)).pipe(
+          mergeMap(result =&gt; isObservable(result) ? result : of(result)),
+        );
+      }
+
+      return from(Promise.resolve(interceptor.intercept(context, {
+        handle: () =&gt; run(index + 1),
+      }))).pipe(mergeMap(result$ =&gt; result$));
+    });
+  }
+
+  return run(0);
+}
+
+// Handler HTTP przygotowany przez framework:
+await executeGuards(context);
+
+const result$ = compose(interceptors, context, async () =&gt; {
+  const args = await resolveAndValidateParams();
+  return controllerMethod.apply(controllerInstance, args);
+});
+
+const result = await lastValueFrom(result$);
+await sendResponse(result);</code></pre>
+<p>To pseudokod, a nie implementacja gotowa do użycia. Pomija obsługę wyjątków, specjalne odpowiedzi (SSE, streaming, bezpośrednie użycie res), konteksty DI i szczegóły wersji frameworka.</p>
+<p>Kluczowy jest <code>defer()</code> — wykonanie producenta jest odłożone do momentu subskrypcji. Jeżeli interceptor nie przekaże sterowania dalej, handler nie zostanie wykonany. Zwykła odpowiedź HTTP z Observable opiera się na ostatniej emitowanej wartości po zakończeniu strumienia; strumień, który nigdy się nie kończy, może pozostawić zwykły request oczekujący. SSE ma osobny mechanizm wysyłania kolejnych emisji.</p>
+<h3 id="kb-nest-lifecycle-7">7. Praktyczne zastosowania interceptorów</h3>
+<h4 id="kb-nest-lifecycle-7-1">7.1. Transformacja odpowiedzi</h4>
+<pre><code class="language-typescript">@Injectable()
+export class EnvelopeInterceptor implements NestInterceptor {
+  intercept(context: ExecutionContext, next: CallHandler) {
+    return next.handle().pipe(map(data =&gt; ({ data })));
+  }
+}</code></pre>
+<p>Kontroler zwraca tablicę, a interceptor opakowuje wynik w obiekt:</p>
+<pre><code class="language-json">{
+  &quot;data&quot;: [
+    { &quot;id&quot;: 123, &quot;status&quot;: &quot;created&quot; }
+  ]
+}</code></pre>
+<p>Nie stosuj bezwarunkowo takiego wrappera do plików, streamów, SSE, odpowiedzi 204 ani endpointów o istniejącym kontrakcie. Przy bezpośrednim <code>@Res()</code> i <code>res.send()</code> Nest nie zarządza standardową serializacją wyniku; <code>@Res({ passthrough: true })</code> pozwala np. ustawić nagłówek i nadal zwrócić dane z kontrolera.</p>
+<h4 id="kb-nest-lifecycle-7-2">7.2. Cache i przerwanie pipeline</h4>
+<pre><code class="language-typescript">@Injectable()
+export class OrdersCacheInterceptor implements NestInterceptor {
+  constructor(private readonly cache: OrdersReadCache) {}
+
+  async intercept(context: ExecutionContext, next: CallHandler) {
+    const req = context.switchToHttp().getRequest();
+    const key = this.cache.keyForAuthorizedOrdersRequest(req);
+    const hit = await this.cache.get(key);
+
+    if (hit !== undefined) {
+      return of(hit);
+    }
+
+    return next.handle();
+  }
+}</code></pre>
+<p>To schemat odczytu cache, nie kompletny cache interceptor: <code>OrdersReadCache</code> jest przykładową abstrakcją, której implementacja musi zapewnić poprawny klucz, zapis, TTL i invalidację.</p>
+<p>Przy cache hit pomijamy dalsze interceptory, pipes i kontroler. Guards już się wykonały, ale sam guard może nie sprawdzać dostępu do poszczególnych rekordów. Klucz cache musi uwzględniać tenant, autoryzację, parametry i reprezentację odpowiedzi. Nie wolno zwracać cache innego użytkownika ani omijać wymaganej walidacji wejścia.</p>
+<h4 id="kb-nest-lifecycle-7-3">7.3. Obsługa błędów i timeout</h4>
+<pre><code class="language-typescript">return next.handle().pipe(
+  timeout({ first: 3000 }),
+  catchError(error =&gt; {
+    if (error instanceof TimeoutError) {
+      return throwError(() =&gt; new GatewayTimeoutException());
+    }
+
+    return throwError(() =&gt; error);
+  }),
+);</code></pre>
+<p>Przykład zakłada pojedynczą odpowiedź i politykę 504 przy przekroczeniu budżetu oczekiwania na zależność downstream. <code>first</code> dotyczy pierwszej emisji, a nie całkowitego czasu wieloelementowego strumienia.</p>
+<p><strong>Bardzo ważne:</strong> timeout RxJS nie zatrzymuje automatycznie zapytania PostgreSQL, wywołania Promise ani już rozpoczętej operacji biznesowej. Potrzebne są deadline, AbortSignal (gdy klient zależności go obsługuje), limity w DB i idempotencja. Retry na całym <code>next.handle()</code> może ponownie wykonać kontroler i jego skutki uboczne, np. utworzyć zamówienie drugi raz.</p>
+<h3 id="kb-nest-lifecycle-8">8. Rejestracja i kolejność interceptorów</h3>
+<pre><code class="language-typescript">// Na poziomie kontrolera:
+@UseInterceptors(HandlerTimingInterceptor)
+@Controller('orders')
+export class OrdersController {
+  @Get()
+  @UseInterceptors(EnvelopeInterceptor)
+  findAll() {
+    return this.ordersService.findAll();
+  }
+}
+
+// Globalnie przez kontener DI:
+@Module({
+  providers: [
+    { provide: APP_INTERCEPTOR, useClass: HandlerTimingInterceptor },
+  ],
+})
+export class AppModule {}</code></pre>
+<p><code>APP_INTERCEPTOR</code> pochodzi z <code>@nestjs/core</code>. Zarejestrowanie go w module oznacza globalne działanie interceptora, a nie wyłącznie w tym module. <code>app.useGlobalInterceptors(new MyInterceptor())</code> również rejestruje interceptor globalnie, lecz ręcznie skonstruowana instancja nie uzyskuje automatycznego DI.</p>
+<p>Jeżeli mamy globalny interceptor G, kontrolerowy C i endpointowy R, typowa kolejność to:</p>
+<pre><code class="language-text">G before → C before → R before → pipes → controller
+G after  ← C after  ← R after  ← result</code></pre>
+<p>Nie rejestruj tego samego interceptora globalnie i lokalnie bez powodu — może wykonać się dwukrotnie. Dla kilku interceptorów zależnych od kolejności stosuj jedno jawne miejsce rejestracji i test integracyjny.</p>
+<h3 id="kb-nest-lifecycle-9">9. Request context i AsyncLocalStorage</h3>
+<p>W NestJS providery są domyślnie singletonami. To oznacza, że np. <code>this.currentUser = req.user</code> we współdzielonym interceptorze może zostać nadpisane, gdy inny request wykona się podczas oczekiwania na I/O pierwszego requestu.</p>
+<p>Zamiast tego można przekazywać kontekst jawnie albo wykorzystać AsyncLocalStorage z Node.js.</p>
+<pre><code class="language-typescript">import { AsyncLocalStorage } from 'node:async_hooks';
+import { randomUUID } from 'node:crypto';
+
+type RequestContext = { requestId: string };
+export const requestContext = new AsyncLocalStorage&lt;RequestContext&gt;();
+
+app.use((req, res, next) =&gt; {
+  requestContext.run({ requestId: randomUUID() }, () =&gt; next());
+});
+
+// W głębiej wywołanym serwisie:
+const requestId = requestContext.getStore()?.requestId;</code></pre>
+<p>Node.js wiąże store z łańcuchem zasobów asynchronicznych; to nie osobny wątek ani globalna zmienna z aktualnym requestem. Kontekst zwykle przechodzi przez Promise i operacje I/O wewnątrz tego procesu. Nie przechodzi automatycznie przez HTTP, kolejkę ani do innego procesu — identyfikatory trzeba propagować jawnie, np. zgodnie z konwencją traceparent.</p>
+<p>Alternatywa: provider <code>Scope.REQUEST</code>, ale wiąże się z dodatkowymi instancjami DI per request, a scope może propagować się w górę grafu zależności. ALS jest użyteczne dla correlation ID i observability; nie zastępuje walidacji ani autoryzacji.</p>
+<h3 id="kb-nest-lifecycle-10">10. Którego elementu użyć?</h3>
+<table><thead><tr><th>Problem</th><th>Mechanizm</th></tr></thead><tbody><tr><td>Correlation ID, access log HTTP, podstawowe nagłówki</td><td>Middleware lub native HTTP hook</td></tr><tr><td>JWT, role, dostęp do danego endpointu</td><td>Guard</td></tr><tr><td>Walidacja i transformacja DTO</td><td>Pipe</td></tr><tr><td>Czas wykonania handlera, cache, serializacja wyniku</td><td>Interceptor</td></tr><tr><td>Mapowanie nieobsłużonych wyjątków na odpowiedź</td><td>Exception filter</td></tr><tr><td>Reguły domenowe i autoryzacja obiektowa</td><td>Service / use case</td></tr><tr><td>Pomiar zakończenia transmisji po stronie serwera</td><td>HTTP finish/close</td></tr><tr><td>Kontekst requestu w wielu warstwach</td><td>AsyncLocalStorage lub jawne przekazywanie</td></tr></tbody></table>
+<p>Guard może odrzucić request przed uruchomieniem interceptorów. Dlatego globalny interceptor nie rejestruje automatycznie wszystkich błędów 401/403. Interceptor może przechwycić błąd z pipes lub dalszej logiki przez <code>catchError()</code>, ale nie błąd z wcześniejszego guarda. Filter ma sens przy nieobsłużonych błędach; Nest wybiera pasujący filter od najbardziej lokalnego do globalnego, a nie łańcuch wszystkich filterów. Dla middleware zarządzanego przez Nest zastosowanie ma globalna warstwa wyjątków, nie filter konkretnej metody. Middleware z <code>app.use()</code> może podlegać obsłudze błędów samej platformy.</p>
+<p>W przypadku WebSocket i RPC nie ma zwykłego HTTP request/response dla każdej wiadomości. Middleware HTTP nie jest automatycznie middleware każdego eventu WebSocket. Guards, pipes i interceptory dostosowane do transportu mogą natomiast działać w kontekście obsługi wiadomości (np. <code>context.switchToWs()</code>). Nie zakładaj też, że globalna konfiguracja HTTP automatycznie obowiązuje każdy transport hybrydowy.</p>
+<h3 id="kb-nest-lifecycle-11">11. Pułapki produkcyjne i pytania rekrutacyjne</h3>
+<ul><li>Czy middleware może wykonać kod po kontrolerze? Tak, ale kod po <code>next()</code> nie jest wiarygodnym sposobem oczekiwania na kontroler. Dla HTTP użyj <code>finish/close</code>, a dla logiki handlera interceptora.</li><li>Czy interceptor może pominąć kontroler? Tak, zwracając własny Observable bez uruchomienia dalszego pipeline. Pomija również pipes znajdujące się wewnątrz tego pipeline.</li><li>Czy <code>finalize()</code> gwarantuje sukces odpowiedzi? Nie, wykona się również po błędzie lub anulowaniu subskrypcji.</li><li>Czy timeout oznacza rollback transakcji? Nie. Trzeba świadomie zarządzać anulowaniem, transakcją i semantyką retry.</li><li>Czy interceptor to middleware? W sensie wzorca architektonicznego oba implementują cross-cutting concerns, ale w NestJS działają na różnych poziomach i mają inny kontrakt.</li><li>Jak to przetestować? Unit test interceptora z mockiem <code>CallHandler</code> zwracającym <code>of(value)</code> i <code>throwError(...)</code>; test integracyjny kolejności i cache hit; test E2E dla 401, 403, 400, 500 i przedwczesnego rozłączenia.</li></ul>
+<p><strong>Najważniejszy wniosek:</strong> middleware operuje na cyklu HTTP, interceptor na wykonaniu handlera NestJS. Rozdzielaj te odpowiedzialności i wybieraj mechanizm na podstawie tego, co chcesz obserwować, zmieniać lub kontrolować — nie tylko na podstawie tego, czy kod ma wykonać się przed kontrolerem, czy po nim.</p>
+<h3 id="kb-nest-lifecycle-12">Źródła i zakres przykładów</h3>
+<ul><li><a href="https://docs.nestjs.com/faq/request-lifecycle">NestJS — Request lifecycle</a></li><li><a href="https://docs.nestjs.com/middleware">NestJS — Middleware</a></li><li><a href="https://docs.nestjs.com/interceptors">NestJS — Interceptors</a></li><li><a href="https://expressjs.com/en/guide/writing-middleware/">Express — Writing middleware</a></li><li><a href="https://expressjs.com/en/guide/error-handling/">Express — Error handling</a></li><li><a href="https://docs.nestjs.com/fundamentals/injection-scopes">NestJS — Injection scopes</a></li><li><a href="https://nodejs.org/api/http.html">Node.js — HTTP</a></li><li><a href="https://nodejs.org/api/async_context.html">Node.js — Async context</a></li><li><a href="https://github.com/nestjs/nest/blob/master/packages/core/router/router-execution-context.ts">NestJS source — RouterExecutionContext</a></li><li><a href="https://github.com/nestjs/nest/blob/master/packages/core/interceptors/interceptors-consumer.ts">NestJS source — InterceptorsConsumer</a></li></ul>
+<p>Przykłady są edukacyjnymi fragmentami kodu (część importów i zależności aplikacyjnych pominięto); nie zostały uruchomione jako kompletna aplikacja NestJS. Pseudokod pokazuje model wykonania, nie jest kopią implementacji frameworka.</p></section><section class="section" id="practice"><h2 id="kb-praktyka-bounded-concurrency-w-node-js">Praktyka: bounded concurrency w Node.js</h2><p>Przykład skończonego batcha; przy ciągłym źródle użyj bounded stream/queue. Nie twórz wszystkich promises przez map.</p><pre><code>async function processBatch&lt;T&gt;(
   items: readonly T[], limit: number,
   processItem: (item: T) =&gt; Promise&lt;void&gt;
 ): Promise&lt;void&gt; {
