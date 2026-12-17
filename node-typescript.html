@@ -366,6 +366,89 @@ export class AuthGuard implements CanActivate {
 <p>Możesz więc myśleć o NestJS jako o frameworku, który rozdzielił odpowiedzialności klasycznego middleware na bardziej wyspecjalizowane komponenty, zapewniając im różne kontrakty i etapy wykonania.</p>
 <p>Małe doprecyzowanie: <code>canActivate()</code> może zwrócić także <code>Promise&lt;boolean&gt;</code> albo <code>Observable&lt;boolean&gt;</code>. Nest czeka na decyzję guarda, a nie na wywołanie <code>next()</code>. Jeżeli chcesz zwrócić 401 zamiast domyślnego 403, rzuć <code>UnauthorizedException</code>. <a href="https://docs.nestjs.com/guards">Dokumentacja NestJS — Guards</a>.</p>
 <p>Warto zapamiętać: middleware ma kontrolę nad przepływem HTTP, guard podejmuje decyzję o dostępie, interceptor otacza wykonanie handlera. Wspólna idea, różne kontrakty.</p>
+<h3 id="kb-nest-contracts-ioc">13. Kontrakty, polimorfizm i Inversion of Control</h3>
+<p>Dokładnie. <strong>NestJS narzuca kontrakt, a my dostarczamy jego implementację.</strong> Framework wie dzięki temu, jak wywołać poszczególne komponenty i jak zinterpretować rezultat ich wykonania.</p>
+<p>Jest to połączenie programowania obiektowego, polimorfizmu oraz <strong>Inversion of Control (IoC)</strong>.</p>
+<h4 id="kb-nest-interface-contracts">1. Kontrakty narzucone przez NestJS</h4>
+<p>Poniżej uproszczone definicje interfejsów frameworka:</p>
+<pre><code>interface NestMiddleware {
+  use(req: any, res: any, next: () =&gt; void): any;
+}
+
+interface CanActivate {
+  canActivate(
+    context: ExecutionContext
+  ): boolean | Promise&lt;boolean&gt; | Observable&lt;boolean&gt;;
+}
+
+interface NestInterceptor&lt;T = any, R = any&gt; {
+  intercept(
+    context: ExecutionContext,
+    next: CallHandler&lt;T&gt;
+  ): Observable&lt;R&gt; | Promise&lt;Observable&lt;R&gt;&gt;;
+}
+
+interface PipeTransform&lt;T = any, R = any&gt; {
+  transform(value: T, metadata: ArgumentMetadata): R;
+}
+
+interface ExceptionFilter&lt;T = any&gt; {
+  catch(exception: T, host: ArgumentsHost): any;
+}</code></pre>
+<p>Każdy z tych kontraktów określa:</p>
+<ul><li>Jaką metodę musimy zaimplementować.</li><li>Jakie argumenty otrzymamy od frameworka.</li><li>Jaki rezultat możemy zwrócić.</li></ul>
+<p>Natomiast sam framework określa, <strong>kiedy metoda zostanie wywołana i co nastąpi po jej wykonaniu</strong>.</p>
+<h4 id="kb-nest-contract-polymorphism">2. Polimorfizm</h4>
+<p>Możemy stworzyć wiele różnych implementacji tego samego kontraktu:</p>
+<pre><code>@Injectable()
+class AuthGuard implements CanActivate {
+  canActivate(context: ExecutionContext): boolean {
+    // Weryfikacja uwierzytelnienia
+    return true;
+  }
+}
+
+@Injectable()
+class RolesGuard implements CanActivate {
+  canActivate(context: ExecutionContext): boolean {
+    // Weryfikacja uprawnień
+    return true;
+  }
+}</code></pre>
+<p>NestJS nie musi znać szczegółów implementacji konkretnego guarda. Oba komponenty udostępniają metodę <code>canActivate()</code>.</p>
+<p>Wewnętrzny mechanizm frameworka można uprościć do:</p>
+<pre><code>for (const guard of guards) {
+  const allowed = await resolveResult(
+    guard.canActivate(context)
+  );
+
+  if (!allowed) {
+    throw new ForbiddenException();
+  }
+}</code></pre>
+<p><code>resolveResult()</code> symbolizuje tutaj mechanizm obsługi wartości synchronicznej, Promise lub Observable.</p>
+<h4 id="kb-nest-inversion-control">3. Inversion of Control</h4>
+<p>Normalnie samodzielnie wywoływałbyś poszczególne funkcje:</p>
+<pre><code>authenticate();
+authorize();
+validate();
+executeController();</code></pre>
+<p>W NestJS deklarujesz komponenty:</p>
+<pre><code>@UseGuards(AuthGuard, RolesGuard)
+@UseInterceptors(LoggingInterceptor)
+@Post()
+createOrder(@Body() dto: CreateOrderDto) {
+  return this.ordersService.create(dto);
+}</code></pre>
+<p>To <strong>framework przejmuje kontrolę nad kolejnością ich wykonania</strong>.</p>
+<h4 id="kb-nest-interfaces-runtime">4. Ważny szczegół dotyczący TypeScript</h4>
+<p>Interfejsy są usuwane podczas kompilacji TypeScript do JavaScript.</p>
+<p>Samo <code>implements CanActivate</code>:</p>
+<ul><li>Zapewnia zgodność typów podczas kompilacji.</li><li>Nie rejestruje klasy jako guarda.</li><li>Nie istnieje w kodzie wynikowym JavaScript.</li></ul>
+<p>NestJS wykorzystuje runtime'owe metadane dekoratora <code>@UseGuards()</code> oraz kontener Dependency Injection, aby odnaleźć instancję klasy i wywołać jej metodę.</p>
+<p>Oznacza to, że technicznie klasa może działać jako guard nawet bez jawnego <code>implements CanActivate</code>, o ile udostępnia właściwą metodę i została poprawnie zarejestrowana. Nie warto jednak rezygnować z interfejsu — chroni nas przed błędami już na etapie kompilacji.</p>
+<p><strong>W skrócie:</strong> interfejs określa kontrakt typów, dekorator lub konfiguracja rejestruje komponent, DI dostarcza instancję, a NestJS zarządza jej wykonaniem i interpretuje wynik. Kontrakt TypeScript nie jest sam w sobie runtime'ową walidacją zachowania.</p>
+<p>Źródła: <a href="https://docs.nestjs.com/guards">Guards</a> · <a href="https://docs.nestjs.com/interceptors">Interceptors</a> · <a href="https://docs.nestjs.com/pipes">Pipes</a> · <a href="https://docs.nestjs.com/exception-filters">Exception filters</a>. Przykłady uproszczone, nieuruchomione jako kompletna aplikacja.</p>
 <h3 id="kb-nest-lifecycle-12">Źródła i zakres przykładów</h3>
 <ul><li><a href="https://docs.nestjs.com/faq/request-lifecycle">NestJS — Request lifecycle</a></li><li><a href="https://docs.nestjs.com/middleware">NestJS — Middleware</a></li><li><a href="https://docs.nestjs.com/interceptors">NestJS — Interceptors</a></li><li><a href="https://expressjs.com/en/guide/writing-middleware/">Express — Writing middleware</a></li><li><a href="https://expressjs.com/en/guide/error-handling/">Express — Error handling</a></li><li><a href="https://docs.nestjs.com/fundamentals/injection-scopes">NestJS — Injection scopes</a></li><li><a href="https://nodejs.org/api/http.html">Node.js — HTTP</a></li><li><a href="https://nodejs.org/api/async_context.html">Node.js — Async context</a></li><li><a href="https://github.com/nestjs/nest/blob/master/packages/core/router/router-execution-context.ts">NestJS source — RouterExecutionContext</a></li><li><a href="https://github.com/nestjs/nest/blob/master/packages/core/interceptors/interceptors-consumer.ts">NestJS source — InterceptorsConsumer</a></li></ul>
 <p>Przykłady są edukacyjnymi fragmentami kodu (część importów i zależności aplikacyjnych pominięto); nie zostały uruchomione jako kompletna aplikacja NestJS. Pseudokod pokazuje model wykonania, nie jest kopią implementacji frameworka.</p></section><section class="section" id="practice"><h2 id="kb-praktyka-bounded-concurrency-w-node-js">Praktyka: bounded concurrency w Node.js</h2><p>Przykład skończonego batcha; przy ciągłym źródle użyj bounded stream/queue. Nie twórz wszystkich promises przez map.</p><pre><code>async function processBatch&lt;T&gt;(
