@@ -319,6 +319,53 @@ const requestId = requestContext.getStore()?.requestId;</code></pre>
 <h3 id="kb-nest-lifecycle-11">11. Pułapki produkcyjne i pytania rekrutacyjne</h3>
 <ul><li>Czy middleware może wykonać kod po kontrolerze? Tak, ale kod po <code>next()</code> nie jest wiarygodnym sposobem oczekiwania na kontroler. Dla HTTP użyj <code>finish/close</code>, a dla logiki handlera interceptora.</li><li>Czy interceptor może pominąć kontroler? Tak, zwracając własny Observable bez uruchomienia dalszego pipeline. Pomija również pipes znajdujące się wewnątrz tego pipeline.</li><li>Czy <code>finalize()</code> gwarantuje sukces odpowiedzi? Nie, wykona się również po błędzie lub anulowaniu subskrypcji.</li><li>Czy timeout oznacza rollback transakcji? Nie. Trzeba świadomie zarządzać anulowaniem, transakcją i semantyką retry.</li><li>Czy interceptor to middleware? W sensie wzorca architektonicznego oba implementują cross-cutting concerns, ale w NestJS działają na różnych poziomach i mają inny kontrakt.</li><li>Jak to przetestować? Unit test interceptora z mockiem <code>CallHandler</code> zwracającym <code>of(value)</code> i <code>throwError(...)</code>; test integracyjny kolejności i cache hit; test E2E dla 401, 403, 400, 500 i przedwczesnego rozłączenia.</li></ul>
 <p><strong>Najważniejszy wniosek:</strong> middleware operuje na cyklu HTTP, interceptor na wykonaniu handlera NestJS. Rozdzielaj te odpowiedzialności i wybieraj mechanizm na podstawie tego, co chcesz obserwować, zmieniać lub kontrolować — nie tylko na podstawie tego, czy kod ma wykonać się przed kontrolerem, czy po nim.</p>
+<h3 id="kb-nest-guard-interceptor-middleware">12. Czy guards i interceptory to middleware na innej warstwie?</h3>
+<p>Tak — <strong>w szerokim znaczeniu architektonicznym</strong> guards i interceptory można traktować jako wyspecjalizowane middleware, działające na innej warstwie przetwarzania requestu.</p>
+<p>Natomiast z perspektywy NestJS są to odrębne mechanizmy, posiadające własne interfejsy, odpowiedzialności i sposób sterowania przepływem wykonania.</p>
+<pre><code>Warstwa HTTP — Express / Fastify
+  Middleware (Request, Response, next())
+     ↓
+Warstwa frameworka — NestJS
+  Guard (ExecutionContext → canActivate())
+     ↓
+  Interceptor (ExecutionContext, CallHandler)
+     ├─ Pipes
+     ├─ Controller
+     └─ Service
+  Interceptor — przetwarzanie zwracanego wyniku</code></pre>
+<h4 id="kb-nest-guard-interceptor-contract">Różnica polega przede wszystkim na kontrakcie</h4>
+<table><thead><tr><th>Mechanizm</th><th>Metoda</th><th>Sterowanie przepływem</th></tr></thead><tbody>
+<tr><td>Middleware</td><td><code>use()</code></td><td>Wywołuje <code>next()</code></td></tr>
+<tr><td>Guard</td><td><code>canActivate()</code></td><td>Zwraca decyzję <code>true</code> lub <code>false</code></td></tr>
+<tr><td>Interceptor</td><td><code>intercept()</code></td><td>Otacza dalsze wykonanie przez <code>next.handle()</code></td></tr>
+<tr><td>Pipe</td><td><code>transform()</code></td><td>Zwraca przetworzoną wartość lub rzuca wyjątek</td></tr>
+<tr><td>Exception filter</td><td><code>catch()</code></td><td>Obsługuje wyjątek</td></tr>
+</tbody></table>
+<p>Teoretycznie w czystym Expressie mógłbyś samodzielnie zaimplementować odpowiedniki wszystkich tych mechanizmów.</p>
+<p>Na przykład odpowiednik guarda:</p>
+<pre><code>function authGuard(req, res, next) {
+  if (!req.user) {
+    return res.status(401).send('Unauthorized');
+  }
+
+  next();
+}</code></pre>
+<pre><code>app.get('/orders', authGuard, ordersController);</code></pre>
+<p>W NestJS framework przejmuje zarządzanie tym przepływem:</p>
+<pre><code>@Injectable()
+export class AuthGuard implements CanActivate {
+  canActivate(context: ExecutionContext): boolean {
+    const req = context.switchToHttp().getRequest();
+
+    return Boolean(req.user);
+  }
+}</code></pre>
+<p>Oba rozwiązania realizują podobną funkcję (w tym przykładzie zakładając, że użytkownik został wcześniej uwierzytelniony; Nest domyślnie zwróci 403 dla <code>false</code>). NestJS dodatkowo zapewnia dostęp do metadanych endpointu, dekoratorów, kontenera DI oraz abstrakcji różnych transportów.</p>
+<p><strong>Pod kątem Design Patterns:</strong></p>
+<ul><li>Middleware — Chain of Responsibility.</li><li>Guard — mechanizm kontrolujący dostęp w ramach pipeline.</li><li>Interceptor — wrapper podobny do Decorator Pattern, realizujący Aspect-Oriented Programming (AOP).</li></ul>
+<p>Możesz więc myśleć o NestJS jako o frameworku, który rozdzielił odpowiedzialności klasycznego middleware na bardziej wyspecjalizowane komponenty, zapewniając im różne kontrakty i etapy wykonania.</p>
+<p>Małe doprecyzowanie: <code>canActivate()</code> może zwrócić także <code>Promise&lt;boolean&gt;</code> albo <code>Observable&lt;boolean&gt;</code>. Nest czeka na decyzję guarda, a nie na wywołanie <code>next()</code>. Jeżeli chcesz zwrócić 401 zamiast domyślnego 403, rzuć <code>UnauthorizedException</code>. <a href="https://docs.nestjs.com/guards">Dokumentacja NestJS — Guards</a>.</p>
+<p>Warto zapamiętać: middleware ma kontrolę nad przepływem HTTP, guard podejmuje decyzję o dostępie, interceptor otacza wykonanie handlera. Wspólna idea, różne kontrakty.</p>
 <h3 id="kb-nest-lifecycle-12">Źródła i zakres przykładów</h3>
 <ul><li><a href="https://docs.nestjs.com/faq/request-lifecycle">NestJS — Request lifecycle</a></li><li><a href="https://docs.nestjs.com/middleware">NestJS — Middleware</a></li><li><a href="https://docs.nestjs.com/interceptors">NestJS — Interceptors</a></li><li><a href="https://expressjs.com/en/guide/writing-middleware/">Express — Writing middleware</a></li><li><a href="https://expressjs.com/en/guide/error-handling/">Express — Error handling</a></li><li><a href="https://docs.nestjs.com/fundamentals/injection-scopes">NestJS — Injection scopes</a></li><li><a href="https://nodejs.org/api/http.html">Node.js — HTTP</a></li><li><a href="https://nodejs.org/api/async_context.html">Node.js — Async context</a></li><li><a href="https://github.com/nestjs/nest/blob/master/packages/core/router/router-execution-context.ts">NestJS source — RouterExecutionContext</a></li><li><a href="https://github.com/nestjs/nest/blob/master/packages/core/interceptors/interceptors-consumer.ts">NestJS source — InterceptorsConsumer</a></li></ul>
 <p>Przykłady są edukacyjnymi fragmentami kodu (część importów i zależności aplikacyjnych pominięto); nie zostały uruchomione jako kompletna aplikacja NestJS. Pseudokod pokazuje model wykonania, nie jest kopią implementacji frameworka.</p></section><section class="section" id="practice"><h2 id="kb-praktyka-bounded-concurrency-w-node-js">Praktyka: bounded concurrency w Node.js</h2><p>Przykład skończonego batcha; przy ciągłym źródle użyj bounded stream/queue. Nie twórz wszystkich promises przez map.</p><pre><code>async function processBatch&lt;T&gt;(
