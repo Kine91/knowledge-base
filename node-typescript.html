@@ -1,4 +1,4 @@
-<!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Event loop, typy, runtime validation, concurrency"><title>Node.js i TypeScript — runtime i zaawansowane typowanie · Senior Engineering KB</title><link rel="stylesheet" href="styles.css"><meta name="kb-category" content="Backend"><script src="site.js" defer></script></head><body><header class="kb-mobile-bar" aria-label="Nawigacja mobilna"><button type="button" class="kb-icon-button" id="kb-menu-toggle" aria-label="Otwórz menu rozdziałów" aria-expanded="false" aria-controls="kb-sidebar"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>Menu</span></button><a class="kb-mobile-brand" href="index.html">Engineering KB</a><button type="button" class="kb-icon-button kb-search-trigger" aria-label="Szukaj w bazie wiedzy"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg></button></header><div class="layout"><aside class="sidebar" id="kb-sidebar"><strong>Senior Engineering KB</strong><button type="button" class="kb-search-trigger kb-search-sidebar"><span>Szukaj w bazie</span><kbd>Ctrl / ⌘ K</kbd></button><nav aria-label="Rozdziały"><a href="index.html">⌂ Spis treści</a><section class="kb-nav-group kb-group-cloud" aria-label="Cloud"><h2>Cloud <span>7</span></h2><a href="aws.html">AWS — architektura</a><a href="lambda.html">Lambda</a><a href="api-gateway.html">API Gateway</a><a href="compute.html">ECS / Fargate / EC2</a><a href="messaging.html">SQS / SNS / EventBridge</a><a href="s3.html">S3</a><a href="aws-security.html">IAM / VPC / RDS</a></section><section class="kb-nav-group kb-group-backend" aria-label="Backend"><h2>Backend <span>9</span></h2><a href="node-typescript.html" aria-current="page">Node.js / runtime</a><a href="backend-api.html">Backend API</a><a href="postgres.html">PostgreSQL</a><a href="postgres-performance.html">PostgreSQL performance &amp; design</a><a href="database-indexes.html">Database indexes</a><a href="concurrency.html">Concurrency control</a><a href="nosql.html">NoSQL / MongoDB / DocumentDB</a><a href="data-messaging.html">DynamoDB / Redis / Kafka</a><a href="sap.html">SAP integration</a></section><section class="kb-nav-group kb-group-frontend" aria-label="Frontend"><h2>Frontend <span>2</span></h2><a href="react.html">React / frontend</a><a href="nextjs.html">Next.js / App Router</a></section><section class="kb-nav-group kb-group-general" aria-label="General"><h2>General <span>6</span></h2><a href="architecture.html">Mikroserwisy / system design</a><a href="patterns.html">Clean Code / Design Patterns</a><a href="typescript.html">TypeScript</a><a href="testing.html">Testowanie</a><a href="operations.html">Observability / SRE</a><a href="interview.html">Case study: system zamówień</a></section></nav></aside><main><div class="eyebrow">Engineering / Deep dive</div><h1>Node.js i TypeScript — runtime i zaawansowane typowanie</h1><p class="lead">Event loop, libuv, pamięć, streams, concurrency, typy i granice aplikacji</p><div class="toplinks"><a href="#s1">1. Event loop, libuv i scheduling</a><a href="#s2">2. Worker threads, processes i streams</a><a href="#s3">3. Concurrency, cancellation i błędy</a><a href="#s4">4. Pamięć, GC i diagnostyka</a><a href="#s5">5. TypeScript: structural typing i soundness</a><a href="#s6">6. Runtime validation, moduły i kontrakty</a><a href="#s7">7. Backend API i NestJS/Express</a><a href="#nestjs-lifecycle">Middleware / Interceptors / Request Lifecycle</a><a href="#practice">Praktyka</a><a href="#senior-node">Senior Node.js — production deep dive</a><a href="#javascript-evolution">ES2020–ES2026 i system modułów</a></div><section class="section" id="s1"><h2 id="kb-1-event-loop-libuv-i-scheduling">1. Event loop, libuv i scheduling</h2><div>JS głównego isolate wykonuje jeden callback naraz. libuv obsługuje gotowość socketów przez OS, a część operacji (fs, dns.lookup, crypto, zlib) używa thread pool. Promise nie tworzy wątku. Fazy event loop: timers, pending callbacks, poll, check (setImmediate), close; szczegóły timerów zależą od wersji libuv. process.nextTick i microtask queue są opróżniane między callbackami; rekurencyjny nextTick lub microtasks mogą zagłodzić I/O. Kolejność top-level nextTick/Promise może się różnić CJS/ESM. setTimeout(fn,0) nie gwarantuje natychmiastowego wykonania. CPU-heavy JSON.parse, regex ReDoS, synchroniczne crypto blokują wszystkie requesty w procesie. Mierz eventLoopUtilization i monitorEventLoopDelay, nie tylko CPU. Zwiększenie UV_THREADPOOL_SIZE pomaga tylko jeśli pool jest bottleneckiem i host ma zasoby.</div></section><section class="section" id="s2"><h2 id="kb-2-worker-threads-processes-i-streams">2. Worker threads, processes i streams</h2><div>worker_threads mają osobny V8 isolate, komunikacja przez structured clone/transferable ArrayBuffer, SharedArrayBuffer wymaga synchronizacji Atomics. Pool workerów zamiast tworzenia jednego per request; koszt kopiowania może zdominować małe joby. Child process daje osobny OS process i failure domain. Scale horizontal przez kontenery, unikaj sticky state. Stream backpressure: writable.write() false → czekaj na drain, highWaterMark to próg buforowania, nie hard limit. pipeline propaguje błędy i sprząta streamy; nie bufferuj całego pliku.</div><pre><code>import { pipeline } from "node:stream/promises";
+<!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Event loop, typy, runtime validation, concurrency"><title>Node.js i TypeScript — runtime i zaawansowane typowanie · Senior Engineering KB</title><link rel="stylesheet" href="styles.css"><meta name="kb-category" content="Backend"><script src="site.js" defer></script></head><body><header class="kb-mobile-bar" aria-label="Nawigacja mobilna"><button type="button" class="kb-icon-button" id="kb-menu-toggle" aria-label="Otwórz menu rozdziałów" aria-expanded="false" aria-controls="kb-sidebar"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>Menu</span></button><a class="kb-mobile-brand" href="index.html">Engineering KB</a><button type="button" class="kb-icon-button kb-search-trigger" aria-label="Szukaj w bazie wiedzy"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg></button></header><div class="layout"><aside class="sidebar" id="kb-sidebar"><strong>Senior Engineering KB</strong><button type="button" class="kb-search-trigger kb-search-sidebar"><span>Szukaj w bazie</span><kbd>Ctrl / ⌘ K</kbd></button><nav aria-label="Rozdziały"><a href="index.html">⌂ Spis treści</a><section class="kb-nav-group kb-group-cloud" aria-label="Cloud"><h2>Cloud <span>7</span></h2><a href="aws.html">AWS — architektura</a><a href="lambda.html">Lambda</a><a href="api-gateway.html">API Gateway</a><a href="compute.html">ECS / Fargate / EC2</a><a href="messaging.html">SQS / SNS / EventBridge</a><a href="s3.html">S3</a><a href="aws-security.html">IAM / VPC / RDS</a></section><section class="kb-nav-group kb-group-backend" aria-label="Backend"><h2>Backend <span>9</span></h2><a href="node-typescript.html" aria-current="page">Node.js / runtime</a><a href="backend-api.html">Backend API</a><a href="postgres.html">PostgreSQL</a><a href="postgres-performance.html">PostgreSQL performance &amp; design</a><a href="database-indexes.html">Database indexes</a><a href="concurrency.html">Concurrency control</a><a href="nosql.html">NoSQL / MongoDB / DocumentDB</a><a href="data-messaging.html">DynamoDB / Redis / Kafka</a><a href="sap.html">SAP integration</a></section><section class="kb-nav-group kb-group-frontend" aria-label="Frontend"><h2>Frontend <span>2</span></h2><a href="react.html">React / frontend</a><a href="nextjs.html">Next.js / App Router</a></section><section class="kb-nav-group kb-group-general" aria-label="General"><h2>General <span>6</span></h2><a href="architecture.html">Mikroserwisy / system design</a><a href="patterns.html">Clean Code / Design Patterns</a><a href="typescript.html">TypeScript</a><a href="testing.html">Testowanie</a><a href="operations.html">Observability / SRE</a><a href="interview.html">Case study: system zamówień</a></section></nav></aside><main><div class="eyebrow">Engineering / Deep dive</div><h1>Node.js i TypeScript — runtime i zaawansowane typowanie</h1><p class="lead">Event loop, libuv, pamięć, streams, concurrency, typy i granice aplikacji</p><div class="toplinks"><a href="#s1">1. Event loop, libuv i scheduling</a><a href="#s2">2. Worker threads, processes i streams</a><a href="#s3">3. Concurrency, cancellation i błędy</a><a href="#s4">4. Pamięć, GC i diagnostyka</a><a href="#s5">5. TypeScript: structural typing i soundness</a><a href="#s6">6. Runtime validation, moduły i kontrakty</a><a href="#s7">7. Backend API i NestJS/Express</a><a href="#nestjs-lifecycle">Middleware / Interceptors / Request Lifecycle</a><a href="#practice">Praktyka</a><a href="#senior-node">Senior Node.js — production deep dive</a><a href="#javascript-evolution">ES2020–ES2026 i system modułów</a><a href="#nestjs-modularity">NestJS — modułowość, DI i architektura</a></div><section class="section" id="s1"><h2 id="kb-1-event-loop-libuv-i-scheduling">1. Event loop, libuv i scheduling</h2><div>JS głównego isolate wykonuje jeden callback naraz. libuv obsługuje gotowość socketów przez OS, a część operacji (fs, dns.lookup, crypto, zlib) używa thread pool. Promise nie tworzy wątku. Fazy event loop: timers, pending callbacks, poll, check (setImmediate), close; szczegóły timerów zależą od wersji libuv. process.nextTick i microtask queue są opróżniane między callbackami; rekurencyjny nextTick lub microtasks mogą zagłodzić I/O. Kolejność top-level nextTick/Promise może się różnić CJS/ESM. setTimeout(fn,0) nie gwarantuje natychmiastowego wykonania. CPU-heavy JSON.parse, regex ReDoS, synchroniczne crypto blokują wszystkie requesty w procesie. Mierz eventLoopUtilization i monitorEventLoopDelay, nie tylko CPU. Zwiększenie UV_THREADPOOL_SIZE pomaga tylko jeśli pool jest bottleneckiem i host ma zasoby.</div></section><section class="section" id="s2"><h2 id="kb-2-worker-threads-processes-i-streams">2. Worker threads, processes i streams</h2><div>worker_threads mają osobny V8 isolate, komunikacja przez structured clone/transferable ArrayBuffer, SharedArrayBuffer wymaga synchronizacji Atomics. Pool workerów zamiast tworzenia jednego per request; koszt kopiowania może zdominować małe joby. Child process daje osobny OS process i failure domain. Scale horizontal przez kontenery, unikaj sticky state. Stream backpressure: writable.write() false → czekaj na drain, highWaterMark to próg buforowania, nie hard limit. pipeline propaguje błędy i sprząta streamy; nie bufferuj całego pliku.</div><pre><code>import { pipeline } from "node:stream/promises";
 import { createReadStream, createWriteStream } from "node:fs";
 import { createGzip } from "node:zlib";
 await pipeline(createReadStream("input"), createGzip(),
@@ -892,4 +892,424 @@ console.log(add(2, 3));
     "outDir": "dist",
     "rootDir": "src"
   }
-}</code></pre><p>target = emit syntax level; module = format/semantics modułów; moduleResolution = reguły rozwiązywania importów; lib = deklaracje dostępnych API, nie polyfills. NodeNext zachowuje się zgodnie z typem package i rozszerzeniem. ES2015/ES2020/ES2022/ESNext jako module options nie oznaczają oddzielnych systemów modułowych: ES2020 obejmuje dynamic import/import.meta, ES2022 top-level await. ESNext to ruchomy target, pinuj TS. Dla bundlerów Vite/React często module ESNext lub Preserve i moduleResolution Bundler. Dla NestJS zweryfikuj compiler, decorators, emitDecoratorMetadata, test runner, ORM i output Nx przed migracją. Type stripping Node nie zastępuje pełnego kompilatora TS ani typecheck. Transpilacja optional chaining nie dodaje Object.groupBy/Iterator/Map API. Dobierz target do najstarszego wspieranego runtime, runtime APIs sprawdź przez docs/feature detection/testy CI. ES2023 to proponowana konserwatywna baza, nie statystyka popularności; ES2024+ jeśli konkretne wdrożenia wspierają potrzebne API. Node 24 i 26 LTS, Node 22 nadal utrzymywany wg release schedule (grudzień 2026); sprawdź wsparcie platformy deploy.</p><h3 id="kb-adopcja">Adopcja</h3><p>W zbiorze high-impact npm z 08.06.2026 (16231 packages, analiza najnowszych wersji manifestów) CJS 8378 = 51.6%, dual 3574 = 22.0%, ESM 2590 = 16.0%, faux ESM 1689 = 10.4%. To przybliżony wskaźnik ekspozycji pakietów, nie udział aplikacji lub wykonanych requestów. Metodologia zmieniła się w 2025; klasyfikacja CJS jest domyślna. ESM to zalecany kierunek greenfield i standard w frontendzie z bundlerami; CJS nadal rozpowszechniony w ekosystemie Node. Nie ma wiarygodnego jednego rankingu target ES wszystkich aplikacji. Migracja istniejącego CJS tylko po uwzględnieniu interop, testów i realnych korzyści.</p><p>Źródła: <a href="https://ecma-international.org/publications-and-standards/standards/ecma-262/">ECMA-262 editions</a> · <a href="https://tc39.es/ecma262/">Living specification</a> · <a href="https://github.com/tc39/proposals/blob/main/finished-proposals.md">TC39 finished proposals</a> · <a href="https://nodejs.org/api/esm.html">Node ESM</a> · <a href="https://nodejs.org/api/packages.html">Node packages</a> · <a href="https://nodejs.org/en/about/previous-releases">Node release schedule</a> · <a href="https://www.typescriptlang.org/docs/handbook/modules/theory.html">TS module theory</a> · <a href="https://github.com/wooorm/npm-esm-vs-cjs">npm-esm-vs-cjs dataset</a>. Przykłady nie zostały uruchomione. Powiązane: <a href="typescript.html">TypeScript</a>.</p></section><section class="section"><h2 id="kb-dokumentacja-referencyjna">Dokumentacja referencyjna</h2><p><a href="https://nodejs.org/en/learn/asynchronous-work/event-loop-timers-and-nexttick">event-loop-timers-and-nexttick</a></p><p><a href="https://nodejs.org/api/stream.html">stream.html</a></p><p><a href="https://nodejs.org/api/worker_threads.html">worker_threads.html</a></p><p><a href="https://nodejs.org/api/perf_hooks.html">perf_hooks.html</a></p><p><a href="https://www.typescriptlang.org/docs/handbook/2/narrowing.html">narrowing.html</a></p><p><a href="https://www.typescriptlang.org/docs/handbook/2/conditional-types.html">conditional-types.html</a></p></section><section class="section"><h2 id="kb-powiazany-deep-dive-node-js-i-postgresql">Powiązany deep dive: Node.js i PostgreSQL</h2><p><a href="postgres-performance.html#node-persistence">TypeORM, Prisma, Drizzle, architektura persistence i capacity planning</a>.</p></section><section class="section"><h2 id="kb-powiazany-deep-dive-redis">Powiązany deep dive: Redis</h2><p><a href="data-messaging.html#redis-deep-dive">Redis — Node.js, cache, atomicity, distributed state i production patterns</a>.</p></section><footer><a href="index.html">Wszystkie rozdziały</a></footer></main></div><dialog class="kb-search-dialog" id="kb-search" aria-labelledby="kb-search-title"><div class="kb-search-header"><h2 id="kb-search-title">Szukaj w bazie wiedzy</h2><form method="dialog"><button type="submit" class="kb-icon-button" aria-label="Zamknij wyszukiwarkę">✕</button></form></div><div class="kb-search-fields"><label for="kb-query">Słowo kluczowe lub fraza</label><input id="kb-query" type="search" placeholder="np. useLayoutEffect, Redis, IAM..." maxlength="160" autocomplete="off" spellcheck="false"><label for="kb-category">Sekcja</label><select id="kb-category"><option value="">Wszystkie sekcje</option><option value="Cloud">Cloud</option><option value="Backend">Backend</option><option value="Frontend">Frontend</option><option value="General">General</option></select></div><p id="kb-search-status" class="kb-search-status" role="status" aria-live="polite">Wpisz co najmniej 2 znaki.</p><ol id="kb-results" class="kb-results" aria-label="Wyniki wyszukiwania"></ol></dialog></body></html>
+}</code></pre><p>target = emit syntax level; module = format/semantics modułów; moduleResolution = reguły rozwiązywania importów; lib = deklaracje dostępnych API, nie polyfills. NodeNext zachowuje się zgodnie z typem package i rozszerzeniem. ES2015/ES2020/ES2022/ESNext jako module options nie oznaczają oddzielnych systemów modułowych: ES2020 obejmuje dynamic import/import.meta, ES2022 top-level await. ESNext to ruchomy target, pinuj TS. Dla bundlerów Vite/React często module ESNext lub Preserve i moduleResolution Bundler. Dla NestJS zweryfikuj compiler, decorators, emitDecoratorMetadata, test runner, ORM i output Nx przed migracją. Type stripping Node nie zastępuje pełnego kompilatora TS ani typecheck. Transpilacja optional chaining nie dodaje Object.groupBy/Iterator/Map API. Dobierz target do najstarszego wspieranego runtime, runtime APIs sprawdź przez docs/feature detection/testy CI. ES2023 to proponowana konserwatywna baza, nie statystyka popularności; ES2024+ jeśli konkretne wdrożenia wspierają potrzebne API. Node 24 i 26 LTS, Node 22 nadal utrzymywany wg release schedule (grudzień 2026); sprawdź wsparcie platformy deploy.</p><h3 id="kb-adopcja">Adopcja</h3><p>W zbiorze high-impact npm z 08.06.2026 (16231 packages, analiza najnowszych wersji manifestów) CJS 8378 = 51.6%, dual 3574 = 22.0%, ESM 2590 = 16.0%, faux ESM 1689 = 10.4%. To przybliżony wskaźnik ekspozycji pakietów, nie udział aplikacji lub wykonanych requestów. Metodologia zmieniła się w 2025; klasyfikacja CJS jest domyślna. ESM to zalecany kierunek greenfield i standard w frontendzie z bundlerami; CJS nadal rozpowszechniony w ekosystemie Node. Nie ma wiarygodnego jednego rankingu target ES wszystkich aplikacji. Migracja istniejącego CJS tylko po uwzględnieniu interop, testów i realnych korzyści.</p><p>Źródła: <a href="https://ecma-international.org/publications-and-standards/standards/ecma-262/">ECMA-262 editions</a> · <a href="https://tc39.es/ecma262/">Living specification</a> · <a href="https://github.com/tc39/proposals/blob/main/finished-proposals.md">TC39 finished proposals</a> · <a href="https://nodejs.org/api/esm.html">Node ESM</a> · <a href="https://nodejs.org/api/packages.html">Node packages</a> · <a href="https://nodejs.org/en/about/previous-releases">Node release schedule</a> · <a href="https://www.typescriptlang.org/docs/handbook/modules/theory.html">TS module theory</a> · <a href="https://github.com/wooorm/npm-esm-vs-cjs">npm-esm-vs-cjs dataset</a>. Przykłady nie zostały uruchomione. Powiązane: <a href="typescript.html">TypeScript</a>.</p></section><section class="section" id="nestjs-modularity"><h2 id="kb-nestjs-modularity-deep-dive">NestJS — modułowość, Dependency Injection i architektura aplikacji</h2>
+<p>Middleware, guardy, pipes i interceptory odpowiadają przede wszystkim za przetwarzanie żądań. Moduły oraz DI odpowiadają za graf zależności, widoczność, tworzenie obiektów i zarządzanie ich cyklem życia. Błędy w tym obszarze mogą powodować powielanie pul i socketów, cykle zależności, izolację requestów tylko na papierze, nadmiar alokacji i trudne testy. Przykłady TypeScript dotyczą typowych wersji NestJS, z zaznaczeniem zmiany identyfikacji dynamic modules od v11.</p>
+<h3 id="kb-nestdi-modules">1. Moduł jako granica widoczności zależności</h3>
+<pre><code>@Module({
+  imports: [],
+  controllers: [],
+  providers: [],
+  exports: [],
+})
+export class OrdersModule {}</code></pre>
+<table><thead><tr><th scope="col">Pole</th><th scope="col">Odpowiedzialność</th></tr></thead><tbody><tr><td>imports</td><td>Moduły udostępniające zależności</td></tr><tr><td>controllers</td><td>Kontrolery modułu</td></tr><tr><td>providers</td><td>Rejestracje tokenów i definicji providerów</td></tr><tr><td>exports</td><td>Publiczne API dostępne dla importujących modułów</td></tr></tbody></table>
+<figure class="react-flow"><figcaption>Przykładowe granice aplikacji</figcaption><div class="flow-track"><div class="flow-node"><strong>AppModule</strong><small>Composition root</small></div><span class="flow-arrow" aria-hidden="true">→</span><div class="flow-node"><strong>Users / Orders / Payments</strong><small>Domeny z prywatnymi repozytoriami i serwisami publicznymi</small></div><span class="flow-arrow" aria-hidden="true">→</span><div class="flow-node"><strong>Infrastructure</strong><small>PostgreSQL, Redis, messaging, config</small></div></div></figure>
+<p>TypeScript import udostępnia definicję klasy w runtime; nie rejestruje jej w Nest. imports w dekoratorze modułu daje dostęp do wyeksportowanych providerów modułu. Provider może oznaczać serwis, klienta API, repozytorium, konfigurację, fabrykę lub gotowy obiekt.</p>
+<h3 id="kb-nestdi-mechanism">2. Mechanizm Dependency Injection</h3>
+<pre><code>// Bez DI: producent zależności i konsument związani ze sobą
+class OrdersService {
+  private database = new DatabaseService();
+  private payments = new PaymentsService();
+}
+
+// DI: kontener dostarcza zależności
+@Injectable()
+class OrdersService {
+  constructor(
+    private readonly database: DatabaseService,
+    private readonly payments: PaymentsService,
+  ) {}
+}
+const app = await NestFactory.create(AppModule);
+await app.listen(3000);</code></pre>
+<figure class="react-flow"><figcaption>Bootstrap — uproszczony model</figcaption><div class="flow-track"><div class="flow-node"><strong>Skanowanie</strong><small>Metadane @Module i graf imports</small></div><span class="flow-arrow" aria-hidden="true">→</span><div class="flow-node"><strong>Rejestracja</strong><small>Tokeny i definicje providerów</small></div><span class="flow-arrow" aria-hidden="true">→</span><div class="flow-node"><strong>Rozwiązanie</strong><small>Metadane konstruktorów / @Inject</small></div><span class="flow-arrow" aria-hidden="true">→</span><div class="flow-node"><strong>Instancje</strong><small>Oczekiwanie na async factories</small></div><span class="flow-arrow" aria-hidden="true">→</span><div class="flow-node"><strong>Lifecycle</strong><small>Init modułów i aplikacji</small></div><span class="flow-arrow" aria-hidden="true">→</span><div class="flow-node"><strong>Requests</strong><small>Kontrolery, guardy, serwisy</small></div></div></figure>
+<p>Niezależne providery mogą być tworzone współbieżnie; request-scoped powstają później w odpowiednim kontekście. Typowe legacy decorators TypeScript wykorzystują experimentalDecorators i emitDecoratorMetadata, np. design:paramtypes zawiera [UsersService]. Nest wyszukuje klasę/token w kontekście modułu, natomiast private i readonly nie odpowiadają za DI. W buildzie z SWC/bundlerem sprawdź generowanie metadanych.</p>
+<h3 id="kb-nestdi-visibility">3. Imports, providers, exports i re-export</h3>
+<pre><code>@Module({
+  providers: [UsersService, UsersRepository],
+  exports: [UsersService],
+})
+class UsersModule {}
+
+@Module({
+  imports: [UsersModule],
+  controllers: [OrdersController],
+  providers: [OrdersService],
+})
+class OrdersModule {}
+
+@Injectable()
+class OrdersService {
+  constructor(private readonly users: UsersService) {}
+}</code></pre>
+<p>OrdersModule może wstrzyknąć UsersService, ale standardowy mechanizm DI nie daje mu bezpośrednio UsersRepository. Import obu modułów w AppModule nie sprawia, że widzą siebie nawzajem. Jeśli A importuje B, a C importuje A, C nie uzyskuje automatycznie dostępu do B; A musi re-eksportować moduł B lub własny publiczny kontrakt. Global modules są wyjątkiem dotyczącym widoczności.</p>
+<h3 id="kb-nestdi-providers">4. Custom providers: useClass, useValue, useFactory, useExisting</h3>
+<table><thead><tr><th scope="col">API</th><th scope="col">Mechanizm i zastosowanie</th></tr></thead><tbody><tr><td>useClass</td><td>Kontener tworzy instancję klasy pod wskazanym tokenem</td></tr><tr><td>useValue</td><td>Przekazuje dokładnie istniejącą wartość; nie tworzy i nie rozwiązuje jej zależności</td></tr><tr><td>useFactory</td><td>Wywołuje fabrykę; wstrzykuje zależności z inject w tej samej kolejności, może oczekiwać na Promise</td></tr><tr><td>useExisting</td><td>Alias do istniejącej rejestracji, współdzielona instancja przy domyślnym scope</td></tr></tbody></table>
+<pre><code>// providers: [UsersService] jest skrótem:
+{ provide: UsersService, useClass: UsersService }
+
+// Kontrakt portu, wartość runtime osobno
+export interface PaymentGateway {
+  charge(amount: number): Promise&lt;void&gt;;
+}
+export const PAYMENT_GATEWAY = Symbol('PAYMENT_GATEWAY');
+
+@Injectable()
+class StripeGateway implements PaymentGateway {
+  async charge(amount: number) { /* integracja */ }
+}
+@Injectable()
+class PayUGateway implements PaymentGateway {
+  async charge(amount: number) { /* integracja */ }
+}
+
+@Module({
+  providers: [{ provide: PAYMENT_GATEWAY, useClass: StripeGateway }],
+  exports: [PAYMENT_GATEWAY],
+})
+class PaymentsModule {}
+
+@Injectable()
+class OrdersService {
+  constructor(@Inject(PAYMENT_GATEWAY)
+    private readonly payments: PaymentGateway) {}
+}
+
+// wybór przy konfiguracji kontenera: StripeGateway / PayUGateway / mock</code></pre>
+<p>Interfejs i type są usuwane w runtime. Tokenem może być klasa, klasa abstrakcyjna, string lub Symbol. Dwa wywołania Symbol('CACHE') tworzą różne wartości; zdefiniuj symbol raz i eksportuj go z niezależnego pliku. import type dla klasy-injection token również usuwa runtime value. Port jest wartościowy przy realnej izolacji lub wymianie implementacji (DIP, Strategy, Hexagonal), nie dla każdej prostej klasy.</p>
+<pre><code>// Gotowa wartość lub mock
+{ provide: CACHE_OPTIONS, useValue: { ttl: 60, maxItems: 1000 } }
+{ provide: PAYMENT_GATEWAY, useValue: { charge: jest.fn().mockResolvedValue(undefined) } }
+
+// Fabryka
+{
+  provide: REDIS_CLIENT,
+  inject: [ConfigService],
+  useFactory: (config: ConfigService) =&gt;
+    new Redis(config.getOrThrow&lt;string&gt;('REDIS_URL')),
+}
+{
+  provide: DATABASE_CLIENT,
+  inject: [ConfigService],
+  useFactory: async (config: ConfigService) =&gt; {
+    const client = createDatabaseClient(config.getOrThrow&lt;string&gt;('DATABASE_URL'));
+    await client.connect();
+    return client;
+  },
+}
+
+// ŹLE, jeśli intencją jest jedna instancja:
+providers: [PaymentsService, { provide: PAYMENT_GATEWAY, useClass: PaymentsService }]
+// DOBRZE, dwa tokeny do jednego singletona:
+providers: [PaymentsService, { provide: PAYMENT_GATEWAY, useExisting: PaymentsService }]</code></pre>
+<p>useValue z mutowalnym obiektem jest współdzielony. useFactory async blokuje tworzenie konsumentów do rozwiązania zależności; sam konstruktor nie może być async. useClass pod dwoma tokenami może stworzyć dwa obiekty i odpowiednio dwie pule, sockety, subskrypcje, cache i timery.</p>
+<h3 id="kb-nestdi-dynamic">5. Dynamic modules — forRoot / forRootAsync / forFeature</h3>
+<p>To konwencje nazewnictwa zwykłych statycznych metod, nie specjalne słowa kluczowe Nest. forRootAsync, nie forAsyncRoot. DynamicModule zwraca metadane rozszerzające deklarację @Module. Sama metoda nie musi tworzyć instancji ani zwracać Promise.</p>
+<table><thead><tr><th scope="col">Metoda</th><th scope="col">Typowa intencja (zależy od implementacji)</th></tr></thead><tbody><tr><td>forRoot</td><td>Konfiguracja infrastruktury współdzielonej</td></tr><tr><td>forRootAsync</td><td>Konfiguracja za pomocą DI/async</td></tr><tr><td>forFeature</td><td>Konfiguracja zależności konkretnego feature w oparciu o wcześniej skonfigurowaną infrastrukturę</td></tr><tr><td>forFeatureAsync</td><td>Wariant DI/async</td></tr><tr><td>register / registerAsync</td><td>Niezależna konfiguracja modułu dla konsumenta</td></tr></tbody></table>
+<pre><code>export interface ApiOptions { baseUrl: string; timeout: number }
+export const API_OPTIONS = Symbol('API_OPTIONS');
+
+@Injectable()
+class ApiService {
+  constructor(@Inject(API_OPTIONS) private readonly options: ApiOptions) {}
+  getBaseUrl() { return this.options.baseUrl; }
+}
+
+interface ApiAsyncOptions {
+  imports?: ModuleMetadata['imports'];
+  inject?: FactoryProvider&lt;ApiOptions&gt;['inject'];
+  useFactory: FactoryProvider&lt;ApiOptions&gt;['useFactory'];
+}
+
+@Module({ providers: [ApiService], exports: [ApiService] })
+class ApiModule {
+  static forRoot(options: ApiOptions): DynamicModule {
+    return {
+      module: ApiModule,
+      providers: [{ provide: API_OPTIONS, useValue: options }],
+    };
+  }
+  static forRootAsync(options: ApiAsyncOptions): DynamicModule {
+    return {
+      module: ApiModule,
+      imports: options.imports ?? [],
+      providers: [{
+        provide: API_OPTIONS,
+        useFactory: options.useFactory,
+        inject: options.inject ?? [],
+      }],
+    };
+  }
+}
+
+@Module({
+  imports: [ApiModule.forRoot({ baseUrl: 'https://api.example.com', timeout: 5000 })],
+})
+class AppModule {}
+
+// konfiguracja przez DI (fabryka może być synchroniczna!)
+ApiModule.forRootAsync({
+  imports: [ConfigModule],
+  inject: [ConfigService],
+  useFactory: (config: ConfigService) =&gt; ({
+    baseUrl: config.getOrThrow&lt;string&gt;('API_URL'),
+    timeout: 5000,
+  }),
+});
+
+// asynchroniczne opcje, np. z secrets service
+ApiModule.forRootAsync({
+  imports: [SecretsModule],
+  inject: [SecretsService],
+  useFactory: async (secrets: SecretsService) =&gt; {
+    const config = await secrets.getApiConfig();
+    return { baseUrl: config.url, timeout: config.timeout };
+  },
+});</code></pre>
+<p>Częsty błąd: ConfigModule.forRoot() oraz ApiModule.forRootAsync({ inject: [ConfigService] }) jako sąsiednie imports AppModule. Jeśli ConfigModule nie jest globalny, konieczne jest imports: [ConfigModule] w definicji dynamic module. Samo forRoot nie czyni modułu globalnym, nie gwarantuje też współdzielenia kolejnych wywołań. Waliduj konfigurację runtime, nie tylko typy.</p>
+<pre><code>// Biblioteka wielokrotnego użytku: ConfigurableModuleBuilder
+export const { ConfigurableModuleClass, MODULE_OPTIONS_TOKEN } =
+  new ConfigurableModuleBuilder&lt;ApiOptions&gt;()
+    .setClassMethodName('forRoot')
+    .build();
+
+@Module({ providers: [ApiService], exports: [ApiService] })
+class ApiModule extends ConfigurableModuleClass {}
+@Injectable()
+class ApiService {
+  constructor(@Inject(MODULE_OPTIONS_TOKEN) private readonly options: ApiOptions) {}
+}
+// Builder obsługuje forRoot/forRootAsync, useFactory/useClass/useExisting.</code></pre>
+<h3 id="kb-nestdi-typeorm">6. forFeature w TypeORM / PostgreSQL</h3>
+<pre><code>@Module({
+  imports: [ConfigModule.forRoot(), TypeOrmModule.forRootAsync({
+    imports: [ConfigModule], inject: [ConfigService],
+    useFactory: (config: ConfigService) =&gt; ({
+      type: 'postgres',
+      url: config.getOrThrow&lt;string&gt;('DATABASE_URL'),
+      autoLoadEntities: true, synchronize: false,
+    }),
+  })],
+})
+class AppModule {}
+
+@Module({
+  imports: [TypeOrmModule.forFeature([Order, OrderItem])],
+  providers: [OrdersService], exports: [OrdersService],
+})
+class OrdersModule {}
+@Injectable()
+class OrdersService {
+  constructor(@InjectRepository(Order) private readonly repo: Repository&lt;Order&gt;) {}
+}
+
+// osobny DataSource (nazwa poza useFactory)
+TypeOrmModule.forRootAsync({
+  name: 'analytics', imports: [ConfigModule], inject: [ConfigService],
+  useFactory: (config: ConfigService) =&gt; ({
+    type: 'postgres', url: config.getOrThrow&lt;string&gt;('ANALYTICS_DB'),
+    autoLoadEntities: true, synchronize: false,
+  }),
+});
+TypeOrmModule.forFeature([Measurement], 'analytics');
+@InjectRepository(Measurement, 'analytics')
+
+// repozytorium globalne nie jest automatycznie transakcyjne
+await dataSource.transaction(async manager =&gt; {
+  await manager.getRepository(Order).save(order);
+});</code></pre>
+<p>forFeature rejestruje repozytoria korzystające z istniejącego DataSource; nie tworzy osobnej puli dla każdej encji. Więcej: <a href="postgres-performance.html#typeorm-deep-dive">praktyczny TypeORM deep dive</a>.</p>
+<h3 id="kb-nestdi-singleton">7. Singleton, duplicate providers i dynamic module identity</h3>
+<pre><code>@Module({ providers: [RedisService], exports: [RedisService] })
+class RedisModule {}
+
+// ŹLE: niezależna rejestracja tej samej klasy
+@Module({ providers: [OrdersService, RedisService] })
+class OrdersModule {}
+@Module({ providers: [UsersService, RedisService] })
+class UsersModule {}
+
+// DOBRZE: obie domeny importują tego samego właściciela
+@Module({ imports: [RedisModule], providers: [OrdersService] })
+class OrdersModule {}
+@Module({ imports: [RedisModule], providers: [UsersService] })
+class UsersModule {}
+
+// Współdziel konfigurowany dynamic module przez jeden import i re-export
+@Module({
+  imports: [ApiModule.forRoot({ baseUrl: 'https://example.com', timeout: 5000 })],
+  exports: [ApiModule],
+})
+class InfrastructureModule {}</code></pre>
+<p>Singleton nie oznacza jeden obiekt klasy w całym procesie. Jest związany z rejestracją i application context; osobne aplikacje, procesy i repliki są osobne. Zwykły statyczny moduł importowany wielokrotnie jest współdzielony. Od Nest v11 tożsamość dynamic modules domyślnie opiera się na referencji zwracanego obiektu, więc dwa odrębne wywołania forRoot z identycznymi opcjami mogą mieć osobne instancje. Nie zmieniaj globalnego algorytmu identyfikacji wyłącznie w celu ukrycia błędnego ownership.</p>
+<table><thead><tr><th scope="col">Przykład budżetu puli (hipotetyczny)</th><th scope="col">Maksymalna pojemność</th></tr></thead><tbody><tr><td>8 replik × 20 połączeń × 1 provider</td><td>160</td></tr><tr><td>8 replik × 20 połączeń × 3 providery</td><td>480</td></tr><tr><td>Budżet DB 500, przy trzech pulach</td><td>96% (przed innymi aplikacjami i połączeniami administracyjnymi)</td></tr></tbody></table>
+<p>Pula może otwierać połączenia na żądanie; to górny potencjalny rozmiar, nie benchmark. Formuła: repliki × rozmiar puli × instancje providera. Skalowanie ujawnia błędy ownership.</p>
+<h3 id="kb-nestdi-scopes">8. Provider scopes i propagacja REQUEST</h3>
+<table><thead><tr><th scope="col">Scope</th><th scope="col">Cykl życia</th><th scope="col">Zastosowanie</th></tr></thead><tbody><tr><td>DEFAULT</td><td>Współdzielony provider przez application lifecycle</td><td>Serwisy, repozytoria, pule</td></tr><tr><td>REQUEST</td><td>Instancja dla kontekstu requestu</td><td>Kontekst użytkownika, request cache</td></tr><tr><td>TRANSIENT</td><td>Dedykowana instancja dla konsumenta</td><td>Logger z kontekstem klasy</td></tr></tbody></table>
+<pre><code>@Injectable({ scope: Scope.REQUEST })
+class RequestContextService {
+  constructor(@Inject(REQUEST) private readonly request: Request) {}
+}
+@Injectable({ scope: Scope.TRANSIENT })
+class LoggerService {}
+// Singleton OrdersService otrzymuje swój transient logger i zachowuje go.
+// Nie oznacza nowego loggera przy każdym wywołaniu metody.</code></pre>
+<figure class="react-flow"><figcaption>Scope bubbling — konsumenci request-scoped dependency</figcaption><div class="flow-track"><div class="flow-node"><strong>OrdersController</strong><small>REQUEST</small></div><span class="flow-arrow" aria-hidden="true">→</span><div class="flow-node"><strong>OrdersService</strong><small>REQUEST</small></div><span class="flow-arrow" aria-hidden="true">→</span><div class="flow-node"><strong>AuthorizationService</strong><small>REQUEST</small></div><span class="flow-arrow" aria-hidden="true">→</span><div class="flow-node"><strong>RequestContextService</strong><small>Jawnie REQUEST</small></div></div></figure>
+<p>REQUEST propaguje się do konsumentów, ale nie do wszystkich zależności tych konsumentów: singletonowy DataSource/repository nie zmienia się automatycznie. TRANSIENT nie propaguje się analogicznie. Model kosztu: 1000 RPS × 6 providerów w requestowym poddrzewie = 6000 instancji/s, 360 tys./min (gdy cały łańcuch jest wykorzystywany). To nie benchmark czasu, lecz ilustracja alokacji i GC. Dla gatewayów i nie-HTTP transportów sprawdź semantykę scope i wersję — kontekst może być połączeniem, a nie pojedynczą wiadomością.</p>
+<h3 id="kb-nestdi-race">9. Singleton i współbieżność: race condition</h3>
+<pre><code>// ŹLE: request B może nadpisać pole po await requestu A
+@Injectable()
+class OrdersService {
+  private currentUserId!: string;
+  async createOrder(userId: string) {
+    this.currentUserId = userId;
+    await this.validateOrder();
+    return this.saveOrder(this.currentUserId);
+  }
+}
+
+// DOBRZE: stan lokalny wywołania
+async createOrder(userId: string) {
+  await this.validateOrder();
+  return this.saveOrder(userId);
+}</code></pre>
+<table><thead><tr><th scope="col">Etap</th><th scope="col">Request A</th><th scope="col">Request B</th><th scope="col">currentUserId</th></tr></thead><tbody><tr><td>1</td><td>Zapisuje Alice i await</td><td>—</td><td>Alice</td></tr><tr><td>2</td><td>Oczekuje</td><td>Zapisuje Bob</td><td>Bob</td></tr><tr><td>3</td><td>Wznawia i odczytuje Bob</td><td>Kontynuuje</td><td>Bob</td></tr></tbody></table>
+<p>Jednowątkowość JS nie eliminuje przeplatania async operacji. Singleton może utrzymywać świadomie współdzieloną pulę/cache, lecz nie przypadkowy stan bieżącego użytkownika; grozi to wyciekiem danych tenantów.</p>
+<h3 id="kb-nestdi-als">10. AsyncLocalStorage zamiast rozrostu request scope</h3>
+<pre><code>import { AsyncLocalStorage } from 'node:async_hooks';
+interface RequestContext { requestId: string }
+export const requestStorage = new AsyncLocalStorage&lt;RequestContext&gt;();
+
+@Injectable()
+class ContextMiddleware implements NestMiddleware {
+  use(req: Request, res: Response, next: NextFunction) {
+    requestStorage.run({ requestId: randomUUID() }, () =&gt; next());
+  }
+}
+@Injectable()
+class ContextService {
+  getRequestId() { return requestStorage.getStore()?.requestId; }
+}</code></pre>
+<table><thead><tr><th scope="col">Podejście</th><th scope="col">Trade-off</th></tr></thead><tbody><tr><td>Jawny context</td><td>Czytelny kontrakt i testy, więcej parametrów</td></tr><tr><td>REQUEST scope</td><td>Integracja z DI, propagacja scope i alokacje</td></tr><tr><td>AsyncLocalStorage</td><td>Kontekst async bez tworzenia całego grafu, ukryte zależności</td></tr></tbody></table>
+<p>ALS sprawdza się dla correlation ID/logowania, a jawny context często lepszy dla reguł biznesowych. To nie autoryzacja: użytkownik i tenant muszą być zweryfikowani, a joby i message consumers wymagają własnej granicy run. Nie zakładaj, że zapis managera w ALS automatycznie przełączy repozytoria na transakcję.</p>
+<h3 id="kb-nestdi-global">11. Global modules</h3>
+<pre><code>@Global()
+@Module({ providers: [LoggerService], exports: [LoggerService] })
+class LoggerModule {}
+ConfigModule.forRoot({ isGlobal: true });
+// DynamicModule może zwrócić global: true</code></pre>
+<p>Global module musi być zarejestrowany w aplikacji, a dostępne globalnie są jego exports. To zmienia widoczność, nie scope. Sensowne dla config, logging, observability i wybranej infrastruktury; domeny Users/Orders/Payments powinny mieć jawne imports. Nie jest gwarancją, że gdzie indziej nikt nie zarejestruje tego samego providera.</p>
+<h3 id="kb-nestdi-cycles">12. Circular dependencies i forwardRef</h3>
+<pre><code>@Injectable()
+class OrdersService {
+  constructor(@Inject(forwardRef(() =&gt; PaymentsService))
+    private readonly payments: PaymentsService) {}
+}
+@Injectable()
+class PaymentsService {
+  constructor(@Inject(forwardRef(() =&gt; OrdersService))
+    private readonly orders: OrdersService) {}
+}
+// Jeżeli cykl obejmuje moduły, forwardRef w imports po obu stronach:
+@Module({ imports: [forwardRef(() =&gt; PaymentsModule)] })
+class OrdersModule {}</code></pre>
+<p>forwardRef odracza referencję, nie gwarantuje kolejności konstruktorów. Cykle z request-scoped providerami mają dodatkowe pułapki. Konstruktor nie powinien polegać na gotowości drugiej strony. Preferuj usuwanie cyklu.</p>
+<pre><code>@Injectable()
+class CheckoutService {
+  constructor(private readonly orders: OrdersService,
+              private readonly payments: PaymentsService) {}
+  async checkout(dto: CreateOrderDto) {
+    const order = await this.orders.create(dto);
+    await this.payments.charge(order);
+    await this.orders.markAsPaid(order.id);
+  }
+}</code></pre>
+<p>Orkiestrator CheckoutService zależy od obu domen, które nie muszą zależeć od siebie. Ten uproszczony proces wymaga idempotencji, poprawnych statusów i recovery przy płatności bez zapisu. Alternatywa: OrderCreated → Event Bus → Payments → PaymentCompleted → Orders; lokalny EventEmitter nie zapewnia durability, event-driven zmienia semantykę błędów i consistency, nie usuwa automatycznie coupling.</p>
+<p>Osobny problem to cykl importów plików: orders.module.ts → orders.service.ts → orders.module.ts, np. gdy token znajduje się w module lub barrel index.ts powoduje cykl. Wydziel payments.tokens.ts, payments.interfaces.ts, importuj bezpośrednio. Cykl JS/TS nie zawsze oznacza cykl DI.</p>
+<h3 id="kb-nestdi-lifecycle">13. Lifecycle i obsługa zasobów</h3>
+<figure class="react-flow"><figcaption>Przebieg lifecycle</figcaption><div class="flow-track"><div class="flow-node"><strong>Constructor</strong><small>Wstrzyknięcie</small></div><span class="flow-arrow" aria-hidden="true">→</span><div class="flow-node"><strong>onModuleInit</strong><small>Rozwiązane zależności modułu</small></div><span class="flow-arrow" aria-hidden="true">→</span><div class="flow-node"><strong>onApplicationBootstrap</strong><small>Moduły initialized</small></div><span class="flow-arrow" aria-hidden="true">→</span><div class="flow-node"><strong>Requests</strong><small>Aplikacja listening</small></div><span class="flow-arrow" aria-hidden="true">→</span><div class="flow-node"><strong>onModuleDestroy / beforeApplicationShutdown</strong><small>Zamykanie</small></div><span class="flow-arrow" aria-hidden="true">→</span><div class="flow-node"><strong>onApplicationShutdown</strong><small>Po zamknięciu połączeń aplikacji</small></div></div></figure>
+<pre><code>@Injectable()
+class WebSocketService implements OnModuleInit, OnModuleDestroy {
+  async onModuleInit() {
+    await this.connect();
+    this.registerListeners();
+  }
+  async onModuleDestroy() {
+    this.removeListeners();
+    await this.disconnect();
+  }
+}
+const app = await NestFactory.create(AppModule);
+app.enableShutdownHooks();
+await app.listen(3000);</code></pre>
+<p>Nie uruchamiaj połączenia async w konstruktorze — Nest nie oczekuje na zwróconą wewnętrzną Promise. Gdy zasób ma być gotowy przed konstrukcją konsumenta, użyj async factory; same hooki init różnych providerów nie są kontraktem kolejności gotowości wewnątrz modułu. onModuleInit/onApplicationBootstrap następują przy init/listen (lub standalone context). Standardowe application lifecycle hooks nie dotyczą request-scoped klas. Graceful shutdown: zatrzymaj dopływ pracy, zakończ trwające operacje w budżecie czasu, zatrzymaj consumers, usuń listeners/timers i zamknij pool. enableShutdownHooks obsługuje sygnały, lecz nie gwarantuje sam poprawnego drain.</p>
+<h3 id="kb-nestdi-moduleref">14. ModuleRef i Service Locator</h3>
+<pre><code>@Injectable()
+class OrdersService {
+  constructor(private readonly moduleRef: ModuleRef) {}
+  execute() {
+    const payments = this.moduleRef.get(PaymentsService);
+    return payments.process();
+  }
+}
+// moduleRef.get(PaymentsService, { strict: false })</code></pre>
+<table><thead><tr><th scope="col">Metoda</th><th scope="col">Zastosowanie</th></tr></thead><tbody><tr><td>get</td><td>Provider ze statycznym cyklem życia</td></tr><tr><td>resolve</td><td>Scoped provider; context ID do wspólnego poddrzewa DI</td></tr><tr><td>create</td><td>Dynamiczna instancja klasy z DI</td></tr></tbody></table>
+<p>strict: false pozwala szukać poza bieżącym modułem. Nadużycie ModuleRef ukrywa zależności i omija granice. Constructor Injection jest domyślnym wyborem; ModuleRef dla pluginów, infrastrukturalnych frameworków, dynamicznego wyboru i zarządzania kontekstem. resolve bez współdzielonego context ID może utworzyć osobne poddrzewa.</p>
+<h3 id="kb-nestdi-enhancers">15. Globalne guardy / interceptory i DI</h3>
+<pre><code>// Ręczne new nie rozwiązuje zależności automatycznie
+app.useGlobalGuards(new AuthGuard());
+
+// Provider kontenera:
+@Module({
+  providers: [{ provide: APP_GUARD, useClass: AuthGuard }],
+})
+class AuthModule {}
+
+// Jeżeli AuthGuard już istnieje:
+@Module({
+  providers: [AuthGuard, { provide: APP_GUARD, useExisting: AuthGuard }],
+})
+class AuthModule {}</code></pre>
+<p>Analogicznie APP_INTERCEPTOR, APP_PIPE, APP_FILTER. Własne new może być poprawne dla bezstanowego prostego obiektu, ale przy zależnościach i lifecycle preferuj rejestrację w kontenerze.</p>
+<h3 id="kb-nestdi-arch">16. Organizacja dużych projektów</h3>
+<pre><code>src/
+  modules/
+    users/
+      users.module.ts, users.controller.ts, users.service.ts
+      users.repository.ts, dto/
+    orders/
+      orders.module.ts, orders.controller.ts, orders.service.ts
+      repositories/
+    payments/
+      payments.module.ts
+      application/, domain/, infrastructure/
+  infrastructure/
+    database/, redis/, messaging/, logging/
+  common/
+  app.module.ts</code></pre>
+<figure class="react-flow"><figcaption>Kierunek zależności kodu</figcaption><div class="flow-track"><div class="flow-node"><strong>Presentation</strong><small>Controllers / gateways</small></div><span class="flow-arrow" aria-hidden="true">→</span><div class="flow-node"><strong>Application</strong><small>Use cases i orkiestracja</small></div><span class="flow-arrow" aria-hidden="true">→</span><div class="flow-node"><strong>Domain</strong><small>Reguły, encje, porty</small></div></div></figure>
+<p>Infrastructure implementuje porty domeny/aplikacji i zależy od ich kontraktów, nie odwrotnie. DI łączy implementacje. Eksportuj np. OrdersService/ORDER_QUERY_PORT, niekoniecznie OrdersRepository, OrderItemsRepository, InternalOrderValidator. Sam Nest exports nie blokuje importu plików przez programistę; w Nx stosuj @nx/enforce-module-boundaries, tagi domen/warstw, publiczne API i graph. Modularny monolit nie staje się mikroserwisem przez sam deploy osobnego modułu: ownership danych, sieć, niezależne wdrożenia, retry, transakcje rozproszone, kontrakty i observability mają znaczenie. Nie twórz warstw bez rzeczywistej potrzeby.</p>
+<h3 id="kb-nestdi-tests">17. Testowanie DI</h3>
+<pre><code>const paymentMock = { charge: jest.fn().mockResolvedValue(undefined) };
+const moduleRef = await Test.createTestingModule({
+  providers: [OrdersService, { provide: PAYMENT_GATEWAY, useValue: paymentMock }],
+}).compile();
+const service = moduleRef.get(OrdersService);
+
+// Nadpisanie istniejącej rejestracji:
+const mod = await Test.createTestingModule({ imports: [OrdersModule] })
+  .overrideProvider(PAYMENT_GATEWAY).useValue(paymentMock).compile();</code></pre>
+<p>Unit test: często ręczne new OrdersService(mock) bez Nest. Integration: Test.createTestingModule dla modułów/DI. E2E: uruchom aplikację i testuj pełny przepływ, pamiętaj o close().</p>
+<h3 id="kb-nestdi-debug">18. Najczęstsze błędy i diagnostyka</h3>
+<table><thead><tr><th scope="col">Błąd</th><th scope="col">Naprawa</th></tr></thead><tbody><tr><td>Powielony provider / forRoot</td><td>Importuj właściciela / jednorazowa konfiguracja</td></tr><tr><td>Brak exports / imports</td><td>Eksportuj token i importuj moduł we właściwym kontekście</td></tr><tr><td>import type / interface / inny Symbol</td><td>Runtime token, @Inject, wspólny plik tokenów</td></tr><tr><td>useClass zamiast useExisting</td><td>Alias do istniejącego providera</td></tr><tr><td>Nadmiar @Global</td><td>Jawne granice</td></tr><tr><td>REQUEST scope bubbling</td><td>Singleton, jawny context, ALS</td></tr><tr><td>Request state singletona</td><td>Zmienne lokalne, izolacja</td></tr><tr><td>forwardRef / circular file import</td><td>Orkiestrator i niezależne kontrakty</td></tr><tr><td>new / async w konstruktorze</td><td>DI, factory i lifecycle</td></tr><tr><td>Brak cleanup</td><td>Lifecycle, odłącz resources</td></tr></tbody></table>
+<pre><code>Nest can't resolve dependencies of the OrdersService
+(UsersService, ?, LoggerService).
+Please make sure that the argument at index [1]
+is available in the OrdersModule context.
+
+NEST_DEBUG=1 npm run start:dev</code></pre>
+<p>Index [1] to drugi parametr konstruktora. Ustal rzeczywisty token, miejsce rejestracji, exports i imports w module wymienionym w błędzie. Nie naprawiaj poprzez zduplikowanie providera. Sprawdź circular file import, import type, różnicę tokenów oraz zgodność metadanych builda.</p>
+<h3 id="kb-nestdi-checklist">19. Checklista code review</h3>
+<ol><li>Constructor Injection domyślnie; jawny właściciel każdego współdzielonego providera.</li><li>Scope.DEFAULT dla większości zasobów; request state nie w singleton fields.</li><li>Minimalne exports, jawne imports, infrastruktura konfigurowana raz tam, gdzie ma być współdzielona.</li><li>forRootAsync przy DI, useExisting jako alias; waliduj config i metadane.</li><li>Lifecycle, cleanup, graceful shutdown, brak niepotrzebnych cykli.</li><li>Global modules i abstrakcje tylko gdy potrzeba; testuj graf i integracje.</li></ol>
+<h3 id="kb-nestdi-summary">20. Wniosek</h3>
+<p>Kontroluj dependency graph, enkapsulację, lifecycle oraz liczbę obiektów/połączeń. Zaawansowana konfiguracja nie jest automatycznie lepsza. Dokumentacja: <a href="https://docs.nestjs.com/modules">Modules</a> · <a href="https://docs.nestjs.com/fundamentals/custom-providers">Custom providers</a> · <a href="https://docs.nestjs.com/fundamentals/dynamic-modules">Dynamic modules</a> · <a href="https://docs.nestjs.com/fundamentals/injection-scopes">Scopes</a> · <a href="https://docs.nestjs.com/fundamentals/circular-dependency">Circular dependencies</a> · <a href="https://docs.nestjs.com/fundamentals/lifecycle-events">Lifecycle</a> · <a href="https://docs.nestjs.com/fundamentals/module-ref">ModuleRef</a> · <a href="https://docs.nestjs.com/recipes/async-local-storage">ALS</a> · <a href="https://docs.nestjs.com/fundamentals/testing">Testing</a>. Kalkulacje ilustracyjne, przykłady nie są pomiarami produkcyjnymi.</p></section><section class="section"><h2 id="kb-dokumentacja-referencyjna">Dokumentacja referencyjna</h2><p><a href="https://nodejs.org/en/learn/asynchronous-work/event-loop-timers-and-nexttick">event-loop-timers-and-nexttick</a></p><p><a href="https://nodejs.org/api/stream.html">stream.html</a></p><p><a href="https://nodejs.org/api/worker_threads.html">worker_threads.html</a></p><p><a href="https://nodejs.org/api/perf_hooks.html">perf_hooks.html</a></p><p><a href="https://www.typescriptlang.org/docs/handbook/2/narrowing.html">narrowing.html</a></p><p><a href="https://www.typescriptlang.org/docs/handbook/2/conditional-types.html">conditional-types.html</a></p></section><section class="section"><h2 id="kb-powiazany-deep-dive-node-js-i-postgresql">Powiązany deep dive: Node.js i PostgreSQL</h2><p><a href="postgres-performance.html#node-persistence">TypeORM, Prisma, Drizzle, architektura persistence i capacity planning</a>.</p></section><section class="section"><h2 id="kb-powiazany-deep-dive-redis">Powiązany deep dive: Redis</h2><p><a href="data-messaging.html#redis-deep-dive">Redis — Node.js, cache, atomicity, distributed state i production patterns</a>.</p></section><footer><a href="index.html">Wszystkie rozdziały</a></footer></main></div><dialog class="kb-search-dialog" id="kb-search" aria-labelledby="kb-search-title"><div class="kb-search-header"><h2 id="kb-search-title">Szukaj w bazie wiedzy</h2><form method="dialog"><button type="submit" class="kb-icon-button" aria-label="Zamknij wyszukiwarkę">✕</button></form></div><div class="kb-search-fields"><label for="kb-query">Słowo kluczowe lub fraza</label><input id="kb-query" type="search" placeholder="np. useLayoutEffect, Redis, IAM..." maxlength="160" autocomplete="off" spellcheck="false"><label for="kb-category">Sekcja</label><select id="kb-category"><option value="">Wszystkie sekcje</option><option value="Cloud">Cloud</option><option value="Backend">Backend</option><option value="Frontend">Frontend</option><option value="General">General</option></select></div><p id="kb-search-status" class="kb-search-status" role="status" aria-live="polite">Wpisz co najmniej 2 znaki.</p><ol id="kb-results" class="kb-results" aria-label="Wyniki wyszukiwania"></ol></dialog></body></html>
