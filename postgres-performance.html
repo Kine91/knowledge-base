@@ -1,4 +1,4 @@
-<!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PostgreSQL performance &amp; design — Senior Engineering KB</title><link rel="stylesheet" href="styles.css"><meta name="kb-category" content="Backend"><script src="site.js" defer></script></head><body><header class="kb-mobile-bar" aria-label="Nawigacja mobilna"><button type="button" class="kb-icon-button" id="kb-menu-toggle" aria-label="Otwórz menu rozdziałów" aria-expanded="false" aria-controls="kb-sidebar"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>Menu</span></button><a class="kb-mobile-brand" href="index.html">Engineering KB</a><button type="button" class="kb-icon-button kb-search-trigger" aria-label="Szukaj w bazie wiedzy"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg></button></header><div class="layout"><aside class="sidebar" id="kb-sidebar"><strong>Senior Engineering KB</strong><button type="button" class="kb-search-trigger kb-search-sidebar"><span>Szukaj w bazie</span><kbd>Ctrl / ⌘ K</kbd></button><nav aria-label="Rozdziały"><a href="index.html">⌂ Spis treści</a><section class="kb-nav-group kb-group-cloud" aria-label="Cloud"><h2>Cloud <span>7</span></h2><a href="aws.html">AWS — architektura</a><a href="lambda.html">Lambda</a><a href="api-gateway.html">API Gateway</a><a href="compute.html">ECS / Fargate / EC2</a><a href="messaging.html">SQS / SNS / EventBridge</a><a href="s3.html">S3</a><a href="aws-security.html">IAM / VPC / RDS</a></section><section class="kb-nav-group kb-group-backend" aria-label="Backend"><h2>Backend <span>9</span></h2><a href="node-typescript.html">Node.js / runtime</a><a href="backend-api.html">Backend API</a><a href="postgres.html">PostgreSQL</a><a href="postgres-performance.html" aria-current="page">PostgreSQL performance &amp; design</a><a href="database-indexes.html">Database indexes</a><a href="concurrency.html">Concurrency control</a><a href="nosql.html">NoSQL / MongoDB / DocumentDB</a><a href="data-messaging.html">DynamoDB / Redis / Kafka</a><a href="sap.html">SAP integration</a></section><section class="kb-nav-group kb-group-frontend" aria-label="Frontend"><h2>Frontend <span>2</span></h2><a href="react.html">React / frontend</a><a href="nextjs.html">Next.js / App Router</a></section><section class="kb-nav-group kb-group-general" aria-label="General"><h2>General <span>6</span></h2><a href="architecture.html">Mikroserwisy / system design</a><a href="patterns.html">Clean Code / Design Patterns</a><a href="typescript.html">TypeScript</a><a href="testing.html">Testowanie</a><a href="operations.html">Observability / SRE</a><a href="interview.html">Case study: system zamówień</a></section></nav></aside><main><div class="eyebrow">Databases / Deep dive</div><h1>PostgreSQL — monitoring, query optimization i database design</h1><p class="lead">Diagnostyka produkcyjna, EXPLAIN, SQL/ORM, schemat, MVCC, tuning, partitioning i bezpieczne migracje.</p><div class="toplinks"><a href="#workflow">Diagnostyka od SLO do przyczyny</a><a href="#statements">pg_stat_statements — wybór priorytetu</a><a href="#activity">Aktywne zapytania, locks, I/O i logi</a><a href="#explain">EXPLAIN ANALYZE — czytanie planów</a><a href="#stats">Cardinality estimates, skew i prepared plans</a><a href="#sql">Wzorce optymalizacji SQL i ORM</a><a href="#design">Schema design — normalizacja, typy i constraints</a><a href="#patterns">Wzorce domenowe i wielodostępność</a><a href="#partition">Partitioning, archiwizacja i skalowanie</a><a href="#maintenance">MVCC, autovacuum, konfiguracja i pule</a><a href="#migrations">Migracje online, operacje i testy</a><a href="#sources">Źródła</a><a href="#node-persistence">Node.js / ORM / Capacity planning</a><a href="#typeorm-prisma">TypeORM vs Prisma — deep dive</a><a href="#large-query-practice">12. Praktyczny deep dive: duże zapytania i EXPLAIN</a></div><section class="section" id="workflow"><h2 id="kb-1-diagnostyka-od-slo-do-przyczyny">1. Diagnostyka od SLO do przyczyny</h2><p>Optymalizuj workload, nie najwolniejsze pojedyncze SQL. Zdefiniuj p95/p99, throughput, error rate i koszt na operację. Rozbij latency aplikacji na pool acquisition, round trip, planning/execution w DB, transfer/deserializację i logikę aplikacji. Zapisuj query fingerprint (nie literal PII), traceId, route, deployment i tenant class (nie user ID jako label). Przy porównaniu przed/po utrzymaj ten sam traffic mix, cardinality, concurrency, rozkład parametrów i stan cache; zmierz write regression, WAL, lock waits i p99. Nie optymalizuj na pustej bazie ani na jednym ręcznym EXPLAIN.</p><p>Dashboard: API RPS/p95/p99/errors, pool active/idle/waiting i acquisition latency, DB active sessions/wait events, CPU, I/O latency/throughput/queue depth, memory, temp files, connections, WAL rate, replication lag, oldest transaction, autovacuum i disk free. Prometheus postgres_exporter + Grafana, OpenTelemetry/APM; na RDS CloudWatch Database Insights (DB load/top SQL/waits) + metryki RDS i logi. DB load/AAS to aktywne sesje CPU+wait, nie CPU utilization. Porównuj CPU component AAS do vCPU, nie całe AAS jako CPU.</p></section><section class="section" id="statements"><h2 id="kb-2-pg-stat-statements-wybor-priorytetu">2. pg_stat_statements — wybór priorytetu</h2><p>Dodaj pg_stat_statements do istniejącej listy shared_preload_libraries; restart, następnie CREATE EXTENSION w bazie. Na RDS parameter group i restart zależnie od aktualnej konfiguracji. Przykładowe SQL dla PG 16–18:</p><pre><code>CREATE EXTENSION IF NOT EXISTS pg_stat_statements;
+<!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PostgreSQL performance &amp; design — Senior Engineering KB</title><link rel="stylesheet" href="styles.css"><meta name="kb-category" content="Backend"><script src="site.js" defer></script></head><body><header class="kb-mobile-bar" aria-label="Nawigacja mobilna"><button type="button" class="kb-icon-button" id="kb-menu-toggle" aria-label="Otwórz menu rozdziałów" aria-expanded="false" aria-controls="kb-sidebar"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>Menu</span></button><a class="kb-mobile-brand" href="index.html">Engineering KB</a><button type="button" class="kb-icon-button kb-search-trigger" aria-label="Szukaj w bazie wiedzy"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg></button></header><div class="layout"><aside class="sidebar" id="kb-sidebar"><strong>Senior Engineering KB</strong><button type="button" class="kb-search-trigger kb-search-sidebar"><span>Szukaj w bazie</span><kbd>Ctrl / ⌘ K</kbd></button><nav aria-label="Rozdziały"><a href="index.html">⌂ Spis treści</a><section class="kb-nav-group kb-group-cloud" aria-label="Cloud"><h2>Cloud <span>7</span></h2><a href="aws.html">AWS — architektura</a><a href="lambda.html">Lambda</a><a href="api-gateway.html">API Gateway</a><a href="compute.html">ECS / Fargate / EC2</a><a href="messaging.html">SQS / SNS / EventBridge</a><a href="s3.html">S3</a><a href="aws-security.html">IAM / VPC / RDS</a></section><section class="kb-nav-group kb-group-backend" aria-label="Backend"><h2>Backend <span>9</span></h2><a href="node-typescript.html">Node.js / runtime</a><a href="backend-api.html">Backend API</a><a href="postgres.html">PostgreSQL</a><a href="postgres-performance.html" aria-current="page">PostgreSQL performance &amp; design</a><a href="database-indexes.html">Database indexes</a><a href="concurrency.html">Concurrency control</a><a href="nosql.html">NoSQL / MongoDB / DocumentDB</a><a href="data-messaging.html">DynamoDB / Redis / Kafka</a><a href="sap.html">SAP integration</a></section><section class="kb-nav-group kb-group-frontend" aria-label="Frontend"><h2>Frontend <span>2</span></h2><a href="react.html">React / frontend</a><a href="nextjs.html">Next.js / App Router</a></section><section class="kb-nav-group kb-group-general" aria-label="General"><h2>General <span>6</span></h2><a href="architecture.html">Mikroserwisy / system design</a><a href="patterns.html">Clean Code / Design Patterns</a><a href="typescript.html">TypeScript</a><a href="testing.html">Testowanie</a><a href="operations.html">Observability / SRE</a><a href="interview.html">Case study: system zamówień</a></section></nav></aside><main><div class="eyebrow">Databases / Deep dive</div><h1>PostgreSQL — monitoring, query optimization i database design</h1><p class="lead">Diagnostyka produkcyjna, EXPLAIN, SQL/ORM, schemat, MVCC, tuning, partitioning i bezpieczne migracje.</p><div class="toplinks"><a href="#workflow">Diagnostyka od SLO do przyczyny</a><a href="#statements">pg_stat_statements — wybór priorytetu</a><a href="#activity">Aktywne zapytania, locks, I/O i logi</a><a href="#explain">EXPLAIN ANALYZE — czytanie planów</a><a href="#stats">Cardinality estimates, skew i prepared plans</a><a href="#sql">Wzorce optymalizacji SQL i ORM</a><a href="#design">Schema design — normalizacja, typy i constraints</a><a href="#patterns">Wzorce domenowe i wielodostępność</a><a href="#partition">Partitioning, archiwizacja i skalowanie</a><a href="#maintenance">MVCC, autovacuum, konfiguracja i pule</a><a href="#migrations">Migracje online, operacje i testy</a><a href="#sources">Źródła</a><a href="#node-persistence">Node.js / ORM / Capacity planning</a><a href="#typeorm-prisma">TypeORM vs Prisma — deep dive</a><a href="#large-query-practice">12. Praktyczny deep dive: duże zapytania i EXPLAIN</a><a href="#typeorm-deep-dive">13. TypeORM — zaawansowane techniki i pułapki</a></div><section class="section" id="workflow"><h2 id="kb-1-diagnostyka-od-slo-do-przyczyny">1. Diagnostyka od SLO do przyczyny</h2><p>Optymalizuj workload, nie najwolniejsze pojedyncze SQL. Zdefiniuj p95/p99, throughput, error rate i koszt na operację. Rozbij latency aplikacji na pool acquisition, round trip, planning/execution w DB, transfer/deserializację i logikę aplikacji. Zapisuj query fingerprint (nie literal PII), traceId, route, deployment i tenant class (nie user ID jako label). Przy porównaniu przed/po utrzymaj ten sam traffic mix, cardinality, concurrency, rozkład parametrów i stan cache; zmierz write regression, WAL, lock waits i p99. Nie optymalizuj na pustej bazie ani na jednym ręcznym EXPLAIN.</p><p>Dashboard: API RPS/p95/p99/errors, pool active/idle/waiting i acquisition latency, DB active sessions/wait events, CPU, I/O latency/throughput/queue depth, memory, temp files, connections, WAL rate, replication lag, oldest transaction, autovacuum i disk free. Prometheus postgres_exporter + Grafana, OpenTelemetry/APM; na RDS CloudWatch Database Insights (DB load/top SQL/waits) + metryki RDS i logi. DB load/AAS to aktywne sesje CPU+wait, nie CPU utilization. Porównuj CPU component AAS do vCPU, nie całe AAS jako CPU.</p></section><section class="section" id="statements"><h2 id="kb-2-pg-stat-statements-wybor-priorytetu">2. pg_stat_statements — wybór priorytetu</h2><p>Dodaj pg_stat_statements do istniejącej listy shared_preload_libraries; restart, następnie CREATE EXTENSION w bazie. Na RDS parameter group i restart zależnie od aktualnej konfiguracji. Przykładowe SQL dla PG 16–18:</p><pre><code>CREATE EXTENSION IF NOT EXISTS pg_stat_statements;
 
 SELECT queryid, calls, round(total_exec_time::numeric,2) AS total_ms,
        round(mean_exec_time::numeric,2) AS avg_ms,
@@ -567,4 +567,497 @@ ORDER BY query_start;</code></pre>
 <h3 id="kb-optimization-workflow-practice">22. Workflow Senior/Staff: od problemu do poprawy</h3>
 <ol><li>Zidentyfikuj zapytanie i rzeczywisty wpływ na SLO i throughput, użyj pg_stat_statements oraz APM.</li><li>Rozdziel lock waits, pool waits, I/O, CPU, planowanie, wynik i transfer.</li><li>Pozyskaj EXPLAIN (ANALYZE, BUFFERS) na reprezentatywnych danych, dbając o bezpieczeństwo pomiaru.</li><li>Znajdź pierwszą poważną rozbieżność estymacji, niepotrzebną liczbę wierszy, loops, spill lub koszt bloków.</li><li>Zmniejsz pracę: popraw SQL i projekcje, preagreguj, wybierz indeks zgodny z predykatami i kolejnością, batching, keyset. W razie potrzeby aktualizuj stats i vacuum; dopiero potem eksperymentuj z pamięcią.</li><li>Zmierz przed/po z tym samym rozkładem danych, parametrami, obciążeniem równoległym i uwzględnieniem warm/cold cache; porównaj także write load, WAL, storage, locki i p99.</li><li>Wdrażaj indeks online z planem rollback: <code>CREATE INDEX CONCURRENTLY</code> nie może działać wewnątrz transaction block, nadal zużywa CPU/I/O i może pozostawić invalid index po błędzie; monitoruj postęp i wpływ na workload.</li></ol>
 <p>Najlepszy indeks lub SQL dla jednego SELECT-a nie musi być najlepszy dla całej bazy. Weryfikuj kompromis między read/write, pamięcią, retencją, stabilnością i kosztem operacyjnym.</p>
-<p>Dokumentacja i dalsza lektura (PostgreSQL 18; sprawdź wersję wdrożonej instancji): <a href="https://www.postgresql.org/docs/18/using-explain.html">Using EXPLAIN</a> · <a href="https://www.postgresql.org/docs/18/sql-explain.html">EXPLAIN</a> · <a href="https://www.postgresql.org/docs/18/indexes-multicolumn.html">Multicolumn indexes</a> · <a href="https://www.postgresql.org/docs/18/indexes-index-only-scans.html">Index-only scans</a> · <a href="https://www.postgresql.org/docs/18/indexes-partial.html">Partial indexes</a> · <a href="https://www.postgresql.org/docs/18/indexes-expressional.html">Expression indexes</a> · <a href="https://www.postgresql.org/docs/18/indexes-types.html">Index types</a> · <a href="https://www.postgresql.org/docs/18/planner-stats.html">Planner statistics</a> · <a href="https://www.postgresql.org/docs/18/sql-createstatistics.html">CREATE STATISTICS</a> · <a href="https://www.postgresql.org/docs/18/runtime-config-resource.html">Resource config</a> · <a href="https://www.postgresql.org/docs/18/queries-with.html">CTEs</a> · <a href="https://www.postgresql.org/docs/18/queries-limit.html">LIMIT/OFFSET</a> · <a href="https://www.postgresql.org/docs/18/ddl-partitioning.html">Partitioning</a> · <a href="https://www.postgresql.org/docs/18/routine-vacuuming.html">Vacuum</a> · <a href="https://www.postgresql.org/docs/18/sql-prepare.html">PREPARE</a> · <a href="https://www.postgresql.org/docs/18/pgstatstatements.html">pg_stat_statements</a> · <a href="https://www.postgresql.org/docs/18/monitoring-stats.html">Monitoring statistics</a> · <a href="https://www.postgresql.org/docs/18/auto-explain.html">auto_explain</a> · <a href="https://www.postgresql.org/docs/18/sql-createindex.html">CREATE INDEX</a>.</p></section><section class="section" id="sources"><h2 id="kb-dokumentacja-i-powiazania">Dokumentacja i powiązania</h2><p>Przykłady SQL i plany są ilustracyjne, nie wynikiem pomiarów. Referencje PostgreSQL 18; część mechanizmów (np. pg_stat_io) zależy od wersji. Dostosuj konfigurację do instancji i workloadu; nie testowano na produkcyjnej bazie.</p><p><a href="https://www.postgresql.org/docs/18/performance-tips.html">PostgreSQL 18 performance tips</a></p><p><a href="https://www.postgresql.org/docs/18/using-explain.html">EXPLAIN</a></p><p><a href="https://www.postgresql.org/docs/18/pgstatstatements.html">pg_stat_statements</a></p><p><a href="https://www.postgresql.org/docs/18/monitoring-stats.html">monitoring stats</a></p><p><a href="https://www.postgresql.org/docs/18/auto-explain.html">auto_explain</a></p><p><a href="https://www.postgresql.org/docs/18/planner-stats.html">planner statistics</a></p><p><a href="https://www.postgresql.org/docs/18/sql-prepare.html">PREPARE</a></p><p><a href="https://www.postgresql.org/docs/18/ddl-constraints.html">constraints</a></p><p><a href="https://www.postgresql.org/docs/18/ddl-partitioning.html">partitioning</a></p><p><a href="https://www.postgresql.org/docs/18/routine-vacuuming.html">vacuum</a></p><p><a href="https://www.postgresql.org/docs/18/runtime-config-resource.html">resource configuration</a></p><p><a href="https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_DatabaseInsights.html">RDS Database Insights</a></p><p>Powiązane: <a href="postgres.html">PostgreSQL</a> · <a href="database-indexes.html">Database indexes</a> · <a href="concurrency.html">Concurrency</a> · <a href="operations.html">Observability</a> · <a href="testing.html">Testing</a>.</p></section><section class="section"><h2 id="kb-powiazany-deep-dive-lambda-i-polaczenia-db">Powiązany deep dive: Lambda i połączenia DB</h2><p><a href="lambda.html#db-connections">Node.js Lambda — connection lifecycle, pooling, RDS Proxy, IAM i freeze/thaw</a>.</p></section><section class="section"><h2 id="kb-powiazany-deep-dive-skalowanie-aplikacji-i-bazy">Powiązany deep dive: skalowanie aplikacji i bazy</h2><p><a href="architecture.html#horizontal-scaling">ALB, ECS Auto Scaling, read replicas, WAL, read-after-write i write scaling</a>.</p></section><section class="section"><h2 id="kb-powiazany-deep-dive-redis">Powiązany deep dive: Redis</h2><p><a href="data-messaging.html#redis-deep-dive">Redis — Node.js, cache, atomicity, distributed state i production patterns</a>.</p></section><footer><a href="index.html">Wszystkie rozdziały</a></footer></main></div><dialog class="kb-search-dialog" id="kb-search" aria-labelledby="kb-search-title"><div class="kb-search-header"><h2 id="kb-search-title">Szukaj w bazie wiedzy</h2><form method="dialog"><button type="submit" class="kb-icon-button" aria-label="Zamknij wyszukiwarkę">✕</button></form></div><div class="kb-search-fields"><label for="kb-query">Słowo kluczowe lub fraza</label><input id="kb-query" type="search" placeholder="np. useLayoutEffect, Redis, IAM..." maxlength="160" autocomplete="off" spellcheck="false"><label for="kb-category">Sekcja</label><select id="kb-category"><option value="">Wszystkie sekcje</option><option value="Cloud">Cloud</option><option value="Backend">Backend</option><option value="Frontend">Frontend</option><option value="General">General</option></select></div><p id="kb-search-status" class="kb-search-status" role="status" aria-live="polite">Wpisz co najmniej 2 znaki.</p><ol id="kb-results" class="kb-results" aria-label="Wyniki wyszukiwania"></ol></dialog></body></html>
+<p>Dokumentacja i dalsza lektura (PostgreSQL 18; sprawdź wersję wdrożonej instancji): <a href="https://www.postgresql.org/docs/18/using-explain.html">Using EXPLAIN</a> · <a href="https://www.postgresql.org/docs/18/sql-explain.html">EXPLAIN</a> · <a href="https://www.postgresql.org/docs/18/indexes-multicolumn.html">Multicolumn indexes</a> · <a href="https://www.postgresql.org/docs/18/indexes-index-only-scans.html">Index-only scans</a> · <a href="https://www.postgresql.org/docs/18/indexes-partial.html">Partial indexes</a> · <a href="https://www.postgresql.org/docs/18/indexes-expressional.html">Expression indexes</a> · <a href="https://www.postgresql.org/docs/18/indexes-types.html">Index types</a> · <a href="https://www.postgresql.org/docs/18/planner-stats.html">Planner statistics</a> · <a href="https://www.postgresql.org/docs/18/sql-createstatistics.html">CREATE STATISTICS</a> · <a href="https://www.postgresql.org/docs/18/runtime-config-resource.html">Resource config</a> · <a href="https://www.postgresql.org/docs/18/queries-with.html">CTEs</a> · <a href="https://www.postgresql.org/docs/18/queries-limit.html">LIMIT/OFFSET</a> · <a href="https://www.postgresql.org/docs/18/ddl-partitioning.html">Partitioning</a> · <a href="https://www.postgresql.org/docs/18/routine-vacuuming.html">Vacuum</a> · <a href="https://www.postgresql.org/docs/18/sql-prepare.html">PREPARE</a> · <a href="https://www.postgresql.org/docs/18/pgstatstatements.html">pg_stat_statements</a> · <a href="https://www.postgresql.org/docs/18/monitoring-stats.html">Monitoring statistics</a> · <a href="https://www.postgresql.org/docs/18/auto-explain.html">auto_explain</a> · <a href="https://www.postgresql.org/docs/18/sql-createindex.html">CREATE INDEX</a>.</p></section><section class="section" id="typeorm-deep-dive"><h2 id="kb-typeorm-persistence-deep-dive">13. TypeORM — zaawansowane techniki, wydajność i pułapki</h2>
+<p>ORM upraszcza komunikację z bazą, lecz nie zastępuje znajomości SQL, indeksów, transakcji i concurrency. Przykłady NestJS + PostgreSQL bazują na DataSource (API współczesne dla 0.3/1.0), różnice 1.0 zaznaczono tam, gdzie wpływają na bezpieczeństwo lub kompatybilność. Przed aktualizacją sprawdź wersję TypeORM i kompatybilność @nestjs/typeorm. Liczby są ilustracyjne, nie wynikiem pomiarów.</p>
+<h3 id="kb-typeorm-arch">1. Architektura TypeORM</h3>
+<figure class="react-flow"><figcaption>Od requestu do PostgreSQL</figcaption><div class="flow-track"><div class="flow-node"><strong>Controller</strong><small>Request</small></div><span class="flow-arrow" aria-hidden="true">→</span><div class="flow-node"><strong>Application Service</strong><small>Reguły biznesowe</small></div><span class="flow-arrow" aria-hidden="true">→</span><div class="flow-node"><strong>Repository / EntityManager</strong><small>Persystencja</small></div><span class="flow-arrow" aria-hidden="true">→</span><div class="flow-node"><strong>TypeORM</strong><small>SQL i mapowanie encji</small></div><span class="flow-arrow" aria-hidden="true">→</span><div class="flow-node"><strong>DataSource + pg</strong><small>Pula połączeń</small></div><span class="flow-arrow" aria-hidden="true">→</span><div class="flow-node"><strong>PostgreSQL</strong><small>Planner, executor, indeksy, MVCC</small></div></div></figure>
+<table><thead><tr><th scope="col">Mechanizm</th><th scope="col">Odpowiedzialność</th></tr></thead><tbody><tr><td>Entity</td><td>Mapowanie obiektu na tabelę</td></tr><tr><td>DataSource</td><td>Konfiguracja, metadane, dostęp do połączeń</td></tr><tr><td>EntityManager</td><td>Operacje wielu typów encji</td></tr><tr><td>Repository&lt;T&gt;</td><td>Operacje danego typu encji</td></tr><tr><td>QueryBuilder</td><td>Programowe SQL</td></tr><tr><td>QueryRunner</td><td>Dedykowane połączenie, transakcja</td></tr><tr><td>Migration</td><td>Wersjonowanie struktury</td></tr><tr><td>Subscriber</td><td>Zdarzenia ORM</td></tr></tbody></table>
+<pre><code>const dataSource = new DataSource({
+  type: 'postgres', url: process.env.DATABASE_URL,
+  entities: [User, Order, OrderItem],
+  synchronize: false, poolSize: 20,
+});
+await dataSource.initialize();
+const manager = dataSource.manager;
+const user = await manager.findOneBy(User, { id: 1 });
+const orders = await manager.findBy(Order, { userId: 1 });
+const usersRepository = dataSource.getRepository(User);
+const u = await usersRepository.findOneBy({ id: 1 });
+
+@Injectable()
+class UsersService {
+  constructor(@InjectRepository(User)
+    private readonly usersRepository: Repository&lt;User&gt;) {}
+}</code></pre>
+<p>DataSource jest długowieczny, zwykle inicjalizowany przy starcie i zamykany przy shutdown. Repozytorium nie oznacza osobnego połączenia ani puli. Moduły NestJS: <a href="node-typescript.html#nestjs-modularity">modułowość, DI i ownership</a>.</p>
+<h3 id="kb-typeorm-entity">2. Entity, mapowanie typów i DTO</h3>
+<pre><code>@Entity('orders')
+class Order {
+  @PrimaryGeneratedColumn('uuid') id!: string;
+  @Column({ name: 'tenant_id', type: 'uuid' }) tenantId!: string;
+  @Column({ type: 'numeric', precision: 12, scale: 2 }) total!: string;
+  @Column({ type: 'varchar', length: 30 }) status!: string;
+  @CreateDateColumn({ name: 'created_at', type: 'timestamptz' }) createdAt!: Date;
+  @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz' }) updatedAt!: Date;
+  @VersionColumn() version!: number;
+}</code></pre>
+<table><thead><tr><th scope="col">PostgreSQL</th><th scope="col">Typ JS (typowy pg / TypeORM)</th></tr></thead><tbody><tr><td>integer</td><td>number</td></tr><tr><td>bigint</td><td>string (pełny zakres przekracza bezpieczne JS number)</td></tr><tr><td>numeric/decimal</td><td>string (zachowanie dokładności)</td></tr><tr><td>uuid</td><td>string</td></tr><tr><td>boolean</td><td>boolean</td></tr><tr><td>timestamptz</td><td>Date (precyzja ms)</td></tr><tr><td>jsonb</td><td>wartość JSON</td></tr><tr><td>text[]</td><td>string[]</td></tr></tbody></table>
+<p>Typ TS nie jest runtime conversion ani walidacją. 0.1 + 0.2 !== 0.3; kwoty można przechowywać w numeric i przetwarzać decimal arithmetic lub w najmniejszych jednostkach z kontrolą zakresu. ValueTransformer może konwertować wartości, ale sprawdź dokładność i raw result paths. Encja != request DTO != response DTO != kontrakt mikroserwisu.</p>
+<pre><code>// ŹLE: mass assignment gdy DTO dopuszcza pola domenowe
+await repository.save({ id, ...dto });
+// DOBRZE: jawna projekcja i tenant
+await repository.update({ id, tenantId }, {
+  firstName: dto.firstName, lastName: dto.lastName,
+});</code></pre>
+<p>save() nie uruchamia automatycznie class-validator. Nie zwracaj bezrefleksyjnie encji zawierających role, dane wewnętrzne, hashe czy sekrety.</p>
+<h3 id="kb-typeorm-writes">3. save / insert / update / upsert / remove</h3>
+<table><thead><tr><th scope="col">Metoda</th><th scope="col">Znaczenie</th></tr></thead><tbody><tr><td>create / merge</td><td>Obiekty w pamięci, bez SQL</td></tr><tr><td>preload</td><td>Odczyt istniejącej encji + nałożenie partial</td></tr><tr><td>save</td><td>Insert/update, graf encji, potencjalne odczyty i cascade</td></tr><tr><td>insert</td><td>Bezpośredni INSERT</td></tr><tr><td>update</td><td>Bezpośredni warunkowy UPDATE</td></tr><tr><td>upsert</td><td>Insert lub aktualizacja przy konflikcie</td></tr><tr><td>remove / delete</td><td>Usunięcie encji / po warunku</td></tr><tr><td>softRemove / softDelete</td><td>Soft-delete encji / po warunku</td></tr></tbody></table>
+<pre><code>const order = repo.create({ tenantId, total: '120.00', status: 'pending' });
+await repo.save(order);
+
+const result = await repo.update({ id: orderId, tenantId }, { status: 'completed' });
+if (result.affected === 0) throw new NotFoundException();
+
+await repo.insert({ tenantId, total: '120.00', status: 'pending' });
+
+// Unique constraint dla (tenantId, externalId):
+await devicesRepo.upsert(
+  { tenantId, externalId: 'ABC-123', name: 'Device A' },
+  ['tenantId', 'externalId'],
+);</code></pre>
+<pre><code>INSERT INTO devices (tenant_id, external_id, name) VALUES ($1,$2,$3)
+ON CONFLICT (tenant_id, external_id) DO UPDATE SET name = EXCLUDED.name;</code></pre>
+<p>save może wczytywać istniejące rekordy i analizować graf, nie zawsze generuje identyczny zestaw SQL. insert dla nowych rekordów, update dla konkretnych pól, save gdy potrzebna semantyka persystencji relacji, upsert do synchronizacji. findOne → insert/update ma race condition; upsert wykorzystuje unique constraint, ale nie jest automatycznie pełną idempotencją biznesową. Metody różnią się obsługą hooków, relacji i wynikami.</p>
+<h3 id="kb-typeorm-relations">4. Owning side, inverse side, FK i identyfikator relacji</h3>
+<pre><code>@Entity('orders')
+class Order {
+  @PrimaryGeneratedColumn('uuid') id!: string;
+  @OneToMany(() =&gt; OrderItem, item =&gt; item.order) items!: OrderItem[];
+}
+@Entity('order_items')
+class OrderItem {
+  @PrimaryGeneratedColumn('uuid') id!: string;
+  @Column({ name: 'order_id', type: 'uuid' }) orderId!: string;
+  @ManyToOne(() =&gt; Order, order =&gt; order.items, { nullable: false })
+  @JoinColumn({ name: 'order_id' }) order!: Order;
+}
+// W razie potrzeby:
+// @Index('idx_order_items_order_id', ['orderId'])
+const item = await repository.findOneBy({ id });
+console.log(item?.orderId); // bez JOIN</code></pre>
+<p>ManyToOne posiada fizyczny foreign key order_items.order_id, OneToMany jest stroną odwrotną. JoinColumn pozwala nazwać kolumnę. Jawna kolumna orderId daje dostęp do FK bez pobierania całej relacji. @RelationId służy głównie do odczytu identyfikatora, nie do zmiany powiązania. PostgreSQL nie tworzy automatycznie indeksu po stronie referencjonującej FK. Wiele-do-wielu: tabela junction i JoinTable na owning side; jeżeli relacja posiada własne dane, modeluj ją jako osobną encję. RelationQueryBuilder może zmieniać powiązania bez pobierania grafu:</p>
+<pre><code>await dataSource.createQueryBuilder().relation(Post, 'categories').of(postId).add(categoryId);
+await dataSource.createQueryBuilder().relation(Post, 'categories').of(postId).remove(categoryId);
+// many-to-one / one-to-one: .relation(OrderItem,'order').of(itemId).set(orderId)</code></pre>
+<h3 id="kb-typeorm-loading">5. Eager, lazy i explicit loading</h3>
+<pre><code>@ManyToOne(() =&gt; User, { eager: true }) user!: User;
+@OneToMany(() =&gt; OrderItem, item =&gt; item.order) items!: Promise&lt;OrderItem[]&gt;; // lazy
+const order = await repository.findOneBy({ id });
+const items = await order!.items; // możliwe dodatkowe SQL
+
+const orders = await repository.find({ relations: { items: true, user: true } });
+const explicit = await repository.createQueryBuilder('o')
+  .leftJoinAndSelect('o.items', 'i').leftJoinAndSelect('o.user', 'u')
+  .where('o.tenantId = :tenantId', { tenantId }).getMany();</code></pre>
+<table><thead><tr><th scope="col">Strategia</th><th scope="col">Trade-off</th></tr></thead><tbody><tr><td>Eager</td><td>wygoda, ukryty payload kolejnych zagnieżdżonych relacji</td></tr><tr><td>Lazy</td><td>na żądanie, ukryte SQL i N+1, Promise w modelu</td></tr><tr><td>Explicit</td><td>kontrola danych, więcej kodu</td></tr></tbody></table>
+<p>W standardowym find* eager relations są automatyczne; w ręcznie konstruowanym QueryBuilderze określ je jawnie. loadEagerRelations: false dla find może pomóc. Zachowanie zależy od wersji i sposobu budowania zapytania.</p>
+<h3 id="kb-typeorm-nplusone">6. N+1 i batch loading</h3>
+<pre><code>// ŹLE: 1000 zamówień + 1000 zapytań
+const orders = await ordersRepo.find();
+for (const order of orders) {
+  order.items = await itemsRepo.findBy({ orderId: order.id });
+}
+// JOIN
+const joined = await ordersRepo.createQueryBuilder('o')
+  .leftJoinAndSelect('o.items', 'i').getMany();
+// Batch: 2 zapytania, dla ograniczonego zbioru
+const orderIds = orders.map(o =&gt; o.id);
+const items = await itemsRepo.findBy({ orderId: In(orderIds) });
+const byOrder = new Map&lt;string, OrderItem[]&gt;();
+for (const item of items) {
+  const list = byOrder.get(item.orderId) ?? [];
+  list.push(item);
+  byOrder.set(item.orderId, list);
+}
+const result = orders.map(order =&gt; ({ ...order, items: byOrder.get(order.id) ?? [] }));</code></pre>
+<table><thead><tr><th scope="col">1000 zamówień; 2 ms round trip (model)</th><th scope="col">Liczba SQL</th><th scope="col">Koszt samych round trip</th></tr></thead><tbody><tr><td>Sekwencyjne N+1</td><td>1001</td><td>2002 ms</td></tr><tr><td>Batch</td><td>2</td><td>4 ms</td></tr><tr><td>Prosty JOIN</td><td>1</td><td>2 ms</td></tr></tbody></table>
+<p>Nie jest to benchmark; nie obejmuje SQL, transferu i hydratacji. Promise.all(orders.map(...)) nie usuwa N+1, może przeciążyć pool. Przy bardzo dużych zbiorach identyfikatorów dziel na porcje lub użyj odpowiedniego SQL (np. ANY($1::bigint[]) dla bigint).</p>
+<h3 id="kb-typeorm-explosion">7. Join Explosion i relationLoadStrategy</h3>
+<pre><code>const orders = await repo.createQueryBuilder('o')
+  .leftJoinAndSelect('o.items', 'i')
+  .leftJoinAndSelect('o.payments', 'p')
+  .leftJoinAndSelect('o.events', 'e').getMany();
+
+const batch = await repo.find({
+  relations: { items: true, payments: true, events: true },
+  relationLoadStrategy: 'query',
+});</code></pre>
+<table><thead><tr><th scope="col">1000 zamówień, każde 10 pozycji, 3 payments, 5 events</th><th scope="col">Wiersze SQL (model)</th></tr></thead><tbody><tr><td>JOIN: 1000 × 10 × 3 × 5</td><td>150 000</td></tr><tr><td>Separate batch queries: 1000 × (1+10+3+5)</td><td>19 000</td></tr></tbody></table>
+<p>Mnożenie cardinality zwiększa transfer i koszt hydratacji: TypeORM musi grupować ID, odbudowywać encje i relacje. join strategy używa JOIN, query strategy dodatkowych zapytań; mierz faktyczną liczbę SQL, zależną od grafu/wersji. W 1.0 eager relations lepiej respektują query strategy. Kilka SELECT przy READ COMMITTED może widzieć różne snapshoty; spójny graf może wymagać odpowiedniej transakcji lub jednego zapytania.</p>
+<h3 id="kb-typeorm-cascade">8. ORM Cascade vs ON DELETE CASCADE i orphanedRowAction</h3>
+<pre><code>@OneToMany(() =&gt; OrderItem, item =&gt; item.order, {
+  cascade: ['insert', 'update'],
+})
+items!: OrderItem[];
+const order = repo.create({
+  status: 'pending', items: [{ productId: 'p1', quantity: 2 }, { productId: 'p2', quantity: 5 }],
+});
+await repo.save(order);
+
+@ManyToOne(() =&gt; Order, order =&gt; order.items, { onDelete: 'CASCADE' })
+order!: Order;
+// PostgreSQL FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE
+
+@ManyToOne(() =&gt; Order, order =&gt; order.items, { orphanedRowAction: 'delete' })
+order!: Order;</code></pre>
+<p>ORM cascade analizuje graf obiektów i operacje persist; DB cascade działa też dla raw DELETE, nie dla soft delete UPDATE deleted_at. Nie używaj bezrefleksyjnie cascade:true i pełnego DTO; precyzyjnie wybierz dozwolone operacje. Orphan removal dotyczy odpowiednio skonfigurowanej persystencji relacji i przekazanego/załadowanego grafu.</p>
+<table><thead><tr><th scope="col">orphanedRowAction</th><th scope="col">Zachowanie</th></tr></thead><tbody><tr><td>disable</td><td>Nie usuwa osieroconych rekordów</td></tr><tr><td>nullify</td><td>Próba usunięcia powiązania; dla NOT NULL w 1.0 może usuwać osierocony rekord zamiast constraint violation z 0.3</td></tr><tr><td>delete</td><td>Fizyczne usunięcie</td></tr><tr><td>soft-delete</td><td>Soft delete</td></tr></tbody></table>
+<p>Nie polegaj na przypadkowych defaultach. Nie inicjalizuj niezaładowanej relacji automatycznie items: OrderItem[] = []: pusta tablica może zostać zinterpretowana jako świadome usunięcie powiązań.</p>
+<h3 id="kb-typeorm-qb">9. QueryBuilder: warunki, parametry i JOIN</h3>
+<pre><code>const qb = repo.createQueryBuilder('o')
+  .where('o.tenantId = :tenantId', { tenantId })
+  .andWhere('o.status = :status', { status: 'completed' });
+// DRUGIE .where() zastąpi wcześniejsze, nie używaj przy dodawaniu filtra!
+
+const orders = await repo.createQueryBuilder('o')
+  .where('o.tenantId = :tenantId', { tenantId })
+  .andWhere(new Brackets(q =&gt; {
+    q.where('o.status = :pending', { pending: 'pending' });
+    q.orWhere('o.status = :processing', { processing: 'processing' });
+  })).getMany();
+
+// ŹLE: oba parametry nazywają się id, druga wartość nadpisuje pierwszą
+qb.where('o.customerId = :id', { id: customerId });
+qb.andWhere('o.userId = :id', { id: userId });
+// DOBRZE
+qb.where('o.customerId = :customerId', { customerId });
+qb.andWhere('o.userId = :userId', { userId });
+
+// zachowuje zamówienia bez aktywnych pozycji:
+qb.leftJoinAndSelect('o.items', 'i', 'i.active = :active', { active: true });
+// WHERE i.active=true po LEFT JOIN odrzuci również niedopasowane zamówienia.</code></pre>
+<p>where, select, orderBy, groupBy mogą zastępować wcześniejsze wyrażenia; addSelect/addOrderBy/addGroupBy rozszerzają. AND ma pierwszeństwo przed OR; bez Brackets można utracić filtr tenanta dla jednej gałęzi. leftJoin nie hydratyzuje całej relacji, leftJoinAndSelect tak. Gdy sprawdzasz istnienie powiązania, EXISTS często ogranicza duplikowanie parent rows.</p>
+<h3 id="kb-typeorm-raw">10. getMany / getRawMany i partial select</h3>
+<pre><code>const entities = await repo.createQueryBuilder('o').getMany();
+
+const rows = await repo.createQueryBuilder('o')
+  .select('o.id', 'id').addSelect('o.status', 'status')
+  .addSelect('o.total', 'total').getRawMany();
+
+const summary = await repo.createQueryBuilder('o')
+  .select('o.status', 'status').addSelect('COUNT(*)', 'count')
+  .addSelect('SUM(o.total)', 'total')
+  .where('o.tenantId = :tenantId', { tenantId })
+  .groupBy('o.status')
+  .getRawMany&lt;{ status: string; count: string; total: string }&gt;();
+
+const users = await usersRepo.find({ select: { id: true, firstName: true } });</code></pre>
+<p>getMany tworzy encje i graf relacji, getRawMany zwraca raw rows bez takiej hydratacji. Dla read-only dashboardów, raportów, agregacji i eksportów używaj tylko wymaganych kolumn; SUM/COUNT wykonuj w DB. Typ generyczny raw result nie konwertuje wyniku i nie waliduje runtime. Partial select nadal może być typowany jako pełna encja — użyj osobnych read DTO, nie traktuj niezaładowanych pól jak dostępnych.</p>
+<h3 id="kb-typeorm-pagination">11. Pagination: offset, keyset, take/skip i count</h3>
+<pre><code>const page = await repo.find({
+  where: { tenantId }, order: { createdAt: 'DESC', id: 'DESC' },
+  skip: 1000, take: 50,
+});
+const qb = repo.createQueryBuilder('o')
+  .where('o.tenantId = :tenantId', { tenantId })
+  .orderBy('o.createdAt', 'DESC').addOrderBy('o.id', 'DESC').take(50);
+if (cursor) {
+  qb.andWhere('(o.createdAt, o.id) &lt; (:createdAt, :id)', {
+    createdAt: cursor.createdAt, id: cursor.id,
+  });
+}
+const orders = await qb.getMany();
+
+const [results, total] = await repo.findAndCount({
+  where: { tenantId }, skip: 0, take: 50,
+});</code></pre>
+<pre><code>CREATE INDEX orders_cursor_idx ON orders (tenant_id, created_at DESC, id DESC);</code></pre>
+<table><thead><tr><th scope="col">Strona po 50</th><th scope="col">OFFSET (potencjalne wiersze do przejścia)</th><th scope="col">Keyset (model)</th></tr></thead><tbody><tr><td>1</td><td>50</td><td>50</td></tr><tr><td>100</td><td>5 000</td><td>50</td></tr><tr><td>1000</td><td>50 000</td><td>50</td></tr><tr><td>10000</td><td>500 000</td><td>50</td></tr></tbody></table>
+<p>Ilustracja zakłada odpowiedni indeks i brak dalszych filtrów. Keyset zapewnia deterministyczny porządek z tie-breaker id, lecz nie spójny snapshot między requestami; precyzja timestamptz może być mikrosekundowa, JS Date jest ms, zachowuj dokładność kursora lub jawnie ujednolić precision. limit/offset ogranicza wiersze SQL, przy JOIN niekoniecznie parent entities; take/skip może wykonać dodatkowe SQL dla paginacji encji. findAndCount może wymagać kosztownego count; jeśli potrzebujesz tylko hasNextPage, pobierz pageSize+1.</p>
+<h3 id="kb-typeorm-nulls">12. NULL i undefined — istotna zmiana 1.0</h3>
+<pre><code>// 0.3 domyślnie może pominąć filtr:
+const tenantId = undefined;
+const orders = await repository.findBy({ tenantId });
+
+// W wersjach wspierających tę konfigurację:
+const ds = new DataSource({
+  /* ... */
+  invalidWhereValuesBehavior: { null: 'throw', undefined: 'throw' },
+});
+const completed = await repository.findBy({ completedAt: IsNull() });</code></pre>
+<p>TypeORM 1.0 domyślnie rzuca przy null/undefined w high-level where (find*, mutations, setFindOptions); bezpośrednia metoda .where QueryBuildera nie jest objęta tym samym zabezpieczeniem. W starszej 0.3 nieprawidłowy parametr mógł usunąć filtr tenant_id. Waliduj kontekst i obowiązkowe filtry przed query; nie traktuj ORM jako granicy autoryzacji.</p>
+
+<h3 id="kb-typeorm-transactions">13. Transakcje — transactional EntityManager</h3>
+<pre><code>// ŹLE: globalne ordersRepository nie jest częścią tx
+await dataSource.transaction(async manager =&gt; {
+  const order = await ordersRepository.save(data);
+  await manager.save(OrderItem, { orderId: order.id, quantity: 5 });
+});
+
+// DOBRZE: ten sam kontekst i connection
+await dataSource.transaction(async manager =&gt; {
+  const orders = manager.getRepository(Order);
+  const items = manager.getRepository(OrderItem);
+  const order = await orders.save(data);
+  await items.insert({ orderId: order.id, quantity: 5 });
+});</code></pre>
+<p>Callback transakcji nie przełącza automatycznie wstrzykniętych repozytoriów (mogą użyć innego połączenia i zatwierdzić zapis przed rollback). Przekaż manager jawnie między serwisami, lub użyj Unit of Work/ALS z repozytoriami rzeczywiście rozwiązującymi właściwy manager. Nie przechowuj managera w singletonowym polu.</p>
+<pre><code>async reserveProducts(dto: ReserveProductsDto, manager: EntityManager) {
+  const products = manager.getRepository(Product);
+  // operacje w tx
+}
+await dataSource.transaction(async manager =&gt; {
+  await ordersService.createOrder(dto, manager);
+  await inventoryService.reserveProducts(dto, manager);
+});
+
+// NIE zakładaj, że dataSource.transaction(...) wewnątrz
+// dataSource.transaction(...) jest tą samą transakcją.
+// manager.transaction(...) z istniejącym runnerem może użyć savepoint.</code></pre>
+<h3 id="kb-typeorm-runner">14. QueryRunner, połączenie i connection leak</h3>
+<pre><code>const runner = dataSource.createQueryRunner();
+try {
+  await runner.connect();
+  await runner.startTransaction();
+  await runner.manager.insert(Order, orderData);
+  await runner.manager.insert(OrderItem, itemData);
+  await runner.commitTransaction();
+} catch (error) {
+  if (runner.isTransactionActive) await runner.rollbackTransaction();
+  throw error;
+} finally {
+  await runner.release();
+}</code></pre>
+<p>QueryRunner pozwala na ręczne sterowanie tx i dedykowanym połączeniem, np. session settings, temp tables, migrations. Po uzyskaniu połączenia zajmuje je do release. Przykład: pool 10, 7 niezwróconych runnerów = 3 dostępne; 10 leaków = oczekiwanie/timeout kolejnych requestów. Zawsze try/finally. Nie utrzymuj transakcji podczas powolnego externalPaymentApi. Utrzymujesz connection i locki, a rollback nie cofnie zewnętrznej płatności. Stosuj outbox, sagi, idempotencję i kompensację.</p>
+<h3 id="kb-typeorm-concurrency">15. Lost update, atomic update, pessimistic i optimistic locking</h3>
+<table><thead><tr><th scope="col">Etap</th><th scope="col">Request A</th><th scope="col">Request B</th></tr></thead><tbody><tr><td>Odczyt</td><td>stock=10</td><td>stock=10</td></tr><tr><td>Obliczenie</td><td>10−3=7</td><td>10−4=6</td></tr><tr><td>Zapis</td><td>7</td><td>6</td></tr><tr><td>Wynik</td><td>Powinno być 3</td><td>Jest 6 — lost update</td></tr></tbody></table>
+<pre><code>// ŹLE: read-modify-save bez ochrony
+const product = await repo.findOneByOrFail({ id: productId });
+product.stock -= quantity;
+await repo.save(product);
+
+// Atomowy warunkowy update, quantity uprzednio zwalidowane jako dodatnie
+const result = await repo.createQueryBuilder().update(Product)
+  .set({ stock: () =&gt; 'stock - :quantity' })
+  .where('id = :id', { id: productId })
+  .andWhere('stock &gt;= :quantity')
+  .setParameter('quantity', quantity)
+  .execute();
+if (result.affected !== 1) throw new ConflictException('Insufficient stock or product not found');</code></pre>
+<pre><code>UPDATE products SET stock = stock - $1 WHERE id = $2 AND stock &gt;= $1;
+ALTER TABLE products ADD CONSTRAINT stock_non_negative CHECK (stock &gt;= 0);</code></pre>
+<p>PostgreSQL atomowo sprawdza i modyfikuje wiersz; w READ COMMITTED po konflikcie aktualizacji potrafi ponownie sprawdzić predykat. Constraint chroni niezależnie od ORM. W multi-tenant dodaj wymagany warunek tenant_id i autoryzację.</p>
+<pre><code>// Pessimistic: SELECT FOR UPDATE, ten sam manager
+await dataSource.transaction(async manager =&gt; {
+  const repo = manager.getRepository(Product);
+  const product = await repo.createQueryBuilder('p')
+    .where('p.id = :id', { id: productId })
+    .setLock('pessimistic_write').getOneOrFail();
+  if (product.stock &lt; quantity) throw new ConflictException('Insufficient stock');
+  product.stock -= quantity;
+  await repo.save(product);
+});
+
+// Optimistic compare-and-swap
+@VersionColumn() version!: number;
+const result = await repo.createQueryBuilder().update(Order)
+  .set({ status: 'completed', version: () =&gt; 'version + 1' })
+  .where('id = :id', { id })
+  .andWhere('version = :expectedVersion', { expectedVersion })
+  .execute();
+if (result.affected !== 1) throw new ConflictException('Order was modified concurrently');</code></pre>
+<p>Pessimistic lock blokuje konfliktujące operacje do końca tx, może generować lock contention/deadlock. Optimistic CAS: dla dwóch requestów z version=5 tylko pierwszy update zmieni 5→6, drugi ma affected=0. Sam @VersionColumn i optimistic lock podczas odczytu nie gwarantują warunkowego UPDATE przy save; sprawdź SQL.</p>
+<table><thead><tr><th scope="col">Sytuacja</th><th scope="col">Mechanizm</th></tr></thead><tbody><tr><td>Prosty licznik/zmiana statusu</td><td>Atomowy warunkowy UPDATE</td></tr><tr><td>Rozbudowana rezerwacja</td><td>Lock lub constraint</td></tr><tr><td>Współdzielony edytor/dokument</td><td>Optimistic locking</td></tr><tr><td>Duplikaty</td><td>Unique constraint + conflict handling</td></tr><tr><td>Invariant wielu wierszy</td><td>Izolacja/locking/constraint dobrany do reguły</td></tr></tbody></table>
+<h3 id="kb-typeorm-isolation">16. Isolation levels, retry i SKIP LOCKED</h3>
+<table><thead><tr><th scope="col">Poziom PostgreSQL</th><th scope="col">Semantyka</th></tr></thead><tbody><tr><td>READ UNCOMMITTED</td><td>Jak READ COMMITTED</td></tr><tr><td>READ COMMITTED</td><td>Snapshot per statement</td></tr><tr><td>REPEATABLE READ</td><td>Stabilny snapshot tx, możliwe błędy współbieżności</td></tr><tr><td>SERIALIZABLE</td><td>Kontrola zgodności z wykonaniem sekwencyjnym; retry</td></tr></tbody></table>
+<table><thead><tr><th scope="col">SQLSTATE</th><th scope="col">Znaczenie</th></tr></thead><tbody><tr><td>40001</td><td>Serialization failure</td></tr><tr><td>40P01</td><td>Deadlock</td></tr><tr><td>23505</td><td>Unique violation</td></tr><tr><td>23503</td><td>Foreign key violation</td></tr><tr><td>55P03</td><td>Lock not available</td></tr></tbody></table>
+<pre><code>async function retryTransaction&lt;T&gt;(
+  ds: DataSource,
+  operation: (manager: EntityManager) =&gt; Promise&lt;T&gt;,
+): Promise&lt;T&gt; {
+  const maxAttempts = 3;
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await ds.transaction('SERIALIZABLE', operation);
+    } catch (error) {
+      const code = (error as QueryFailedError &amp; {
+        driverError?: { code?: string };
+      }).driverError?.code;
+      if (!['40001', '40P01'].includes(code ?? '') || attempt &gt;= maxAttempts) throw error;
+      const delay = 50 * 2 ** (attempt - 1) + Math.random() * 50;
+      await new Promise(resolve =&gt; setTimeout(resolve, delay));
+    }
+  }
+}</code></pre>
+<p>Retry całej transakcji z ograniczeniem prób i deadline; nie retry bezrefleksyjnie zewnętrznych efektów. Podczas rollbacku SQL nie cofnie maila/płatności. Utrzymuj stałą kolejność pozyskiwania blokad.</p>
+<pre><code>const jobs = await dataSource.transaction(async manager =&gt; {
+  const repo = manager.getRepository(Job);
+  const jobs = await repo.createQueryBuilder('j')
+    .where('j.status = :status', { status: 'pending' })
+    .orderBy('j.createdAt', 'ASC').addOrderBy('j.id', 'ASC')
+    .take(10).setLock('pessimistic_write').setOnLocked('skip_locked')
+    .getMany();
+  if (jobs.length &gt; 0) {
+    await repo.update({ id: In(jobs.map(j =&gt; j.id)) }, { status: 'processing' });
+  }
+  return jobs;
+});
+// wykonuj zadania poza krótką transakcją rezerwacji</code></pre>
+<p>SKIP LOCKED pozwala workerom pobierać różne rekordy bez oczekiwania na aktualnie zablokowane. Nie zastępuje pełnego brokera: lease timeout, recovery po crash, retry, idempotencja, monitoring i eventual starvation wymagają obsługi.</p>
+<h3 id="kb-typeorm-bulk">17. Bulk operations, batch INSERT, COPY i upsert</h3>
+<pre><code>for (const measurement of measurements) {
+  await repo.save(measurement); // kosztowny wariant
+}
+await repo.save(measurements); // nadal semantyka persystencji
+await repo.insert(measurements); // tylko dla odpowiednio małego batcha
+
+const batchSize = 1000;
+for (let i = 0; i &lt; measurements.length; i += batchSize) {
+  await repo.insert(measurements.slice(i, i + batchSize));
+}
+
+await devicesRepo.upsert(devices, {
+  conflictPaths: ['tenantId', 'externalId'],
+  skipUpdateIfNoValuesChanged: true,
+});</code></pre>
+<table><thead><tr><th scope="col">20 tys. pomiarów (model)</th><th scope="col">Liczba INSERT</th></tr></thead><tbody><tr><td>Pojedyncze</td><td>20 000</td></tr><tr><td>Batch size 1000</td><td>20</td></tr><tr><td>COPY</td><td>Strumień danych (nie równoważny jednemu zwykłemu insert)</td></tr></tbody></table>
+<pre><code>COPY measurements (device_id, value, created_at)
+FROM STDIN WITH (FORMAT csv);</code></pre>
+<p>COPY z pg/pg-copy-streams dla ogromnego importu; kontroluj constraints, backpressure, błędy i pamięć. Batch size ogranicza parametry, stos pamięci, rozmiar transakcji i koszt retry. skipUpdateIfNoValuesChanged dla PostgreSQL może ograniczyć zbędne wersje MVCC, WAL, vacuum i aktualizacje indeksów; kontrola konfliktu nadal się odbywa. Upsert nie chroni przed starszym eventem nadpisującym nowszy — użyj predykatu wersji/sequence w ON CONFLICT DO UPDATE WHERE.</p>
+<h3 id="kb-typeorm-custom">18. Custom repositories i architektura persystencji</h3>
+<pre><code>const ordersRepository = dataSource.getRepository(Order).extend({
+  findPending(tenantId: string) {
+    return this.findBy({ tenantId, status: 'pending' });
+  },
+});
+await dataSource.transaction(async manager =&gt; {
+  const repo = manager.withRepository(ordersRepository);
+  const orders = await repo.findPending(tenantId);
+});
+
+// NestJS: kompozycja
+@Injectable()
+class OrdersRepository {
+  constructor(@InjectRepository(Order) private readonly repo: Repository&lt;Order&gt;) {}
+  findById(tenantId: string, id: string) {
+    return this.repo.findOneBy({ id, tenantId });
+  }
+  findPending(tenantId: string) {
+    return this.repo.findBy({ tenantId, status: 'pending' });
+  }
+}</code></pre>
+<p>withRepository wiąże extended repository z transactional manager. Stare @EntityRepository/getCustomRepository nie są właściwym punktem wyjścia dla nowego API. GenericBaseRepository replikujące CRUD zwykle nie wnosi wartości; własna abstrakcja powinna egzekwować tenant isolation, domenowe operacje, tx, wymienność query lub observability.</p>
+<h3 id="kb-typeorm-events">19. Listeners, subscribers i outbox</h3>
+<pre><code>@Entity()
+class User {
+  @Column() email!: string;
+  @BeforeInsert() normalizeEmail() { this.email = this.email.toLowerCase(); }
+}
+@EventSubscriber()
+class OrderSubscriber implements EntitySubscriberInterface&lt;Order&gt; {
+  listenTo() { return Order; }
+  afterUpdate(event: UpdateEvent&lt;Order&gt;) {
+    console.log(event.entity);
+  }
+}
+await repo.update(orderId, { status: 'completed' });
+// subscriber może otrzymać wyłącznie {status:'completed'}, bez PK i starego stanu</code></pre>
+<p>BeforeInsert/AfterInsert, BeforeUpdate/AfterUpdate, AfterLoad, BeforeRemove/AfterRemove to lifecycle ORM, nie Nest. Semantyka zależy od sposobu zapisu, event entity może być częściowe. Subscriber musi być zarejestrowany w DataSource; operacje DB w nim powinny używać event.manager albo event.queryRunner. Nie ukrywaj krytycznych reguł biznesowych w hookach. AfterInsert nie oznacza commit! Publikacja OrderCreated w afterInsert może przeżyć rollback. Nawet afterTransactionCommit nie zapewnia durability (crash pomiędzy commitem a publish).</p>
+<pre><code>await dataSource.transaction(async manager =&gt; {
+  const order = await manager.save(Order, data);
+  await manager.insert(OutboxEvent, {
+    type: 'OrderCreated', payload: { orderId: order.id },
+  });
+});</code></pre>
+<p>Outbox publisher po commit, retry i idempotent consumer; oba zapisy w jednej transakcji.</p>
+<h3 id="kb-typeorm-sql">20. Raw SQL i bezpieczeństwo</h3>
+<pre><code>const result = await dataSource.query(
+  "SELECT DISTINCT ON (device_id) device_id, value, created_at FROM measurements WHERE tenant_id = $1 ORDER BY device_id, created_at DESC, id DESC",
+  [tenantId],
+);
+// W nowszych wersjach alternatywnie:
+// const result = await dataSource.sql`SELECT id, status FROM orders WHERE tenant_id = ${tenantId}`;
+
+// ŹLE: qb.where(`o.status = '${status}'`)
+qb.where('o.status = :status', { status });
+
+const allowedColumns = { createdAt: 'o.createdAt', total: 'o.total' } as const;
+const column = allowedColumns[sortBy as keyof typeof allowedColumns] ?? allowedColumns.createdAt;
+const direction = sortDirection === 'ASC' ? 'ASC' : 'DESC';
+qb.orderBy(column, direction);</code></pre>
+<p>Raw SQL bywa czytelniejszy dla CTE, windows, LATERAL, DISTINCT ON, JSONB, specyfiki PG. Parametryzuj wartości; identyfikatory i składnię wybieraj przez allowlist, nie interpoluj ich z user input. SQL tag parametryzuje zwykłe wartości, lecz raw/unescaped expressions nie są bezpieczne dla user inputs. W transakcji użyj manager.query lub manager.sql zamiast globalnego DataSource.</p>
+<h3 id="kb-typeorm-explain">21. EXPLAIN ANALYZE i diagnostyka kosztów ORM</h3>
+<pre><code>const qb = repo.createQueryBuilder('o').leftJoinAndSelect('o.items', 'i')
+  .where('o.tenantId = :tenantId', { tenantId })
+  .andWhere('o.status = :status', { status: 'completed' })
+  .orderBy('o.createdAt', 'DESC');
+console.log(qb.getSql());
+const [sql, parameters] = qb.getQueryAndParameters();
+const plan = await dataSource.query(
+  'EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) ' + sql, parameters,
+);</code></pre>
+<p>EXPLAIN ANALYZE wykonuje SQL; ostrożnie na produkcji. Przy paginacji JOIN i loaderach getQueryAndParameters nie zawsze pokaże dodatkowe operacje — sprawdź rzeczywiste logi. Rozdziel SQL time, pool wait, I/O i Node.</p>
+<table><thead><tr><th scope="col">Przykładowy endpoint 500 ms (hipotetyczny)</th><th scope="col">Czas</th></tr></thead><tbody><tr><td>Pool acquisition</td><td>40 ms</td></tr><tr><td>SQL</td><td>100 ms</td></tr><tr><td>Transfer + decoding</td><td>80 ms</td></tr><tr><td>Hydratacja TypeORM</td><td>200 ms</td></tr><tr><td>Logika/serializacja</td><td>80 ms</td></tr></tbody></table>
+<pre><code>TypeOrmModule.forRoot({
+  type: 'postgres', url: process.env.DATABASE_URL,
+  logging: ['error','warn'], maxQueryExecutionTime: 200, synchronize: false,
+});
+// development: logging: ['query','error']
+const cached = await repo.createQueryBuilder('p')
+  .where('p.active = true').cache(30_000).getMany(); // skonfiguruj cache</code></pre>
+<p>Porównaj getMany vs getRawMany, rozmiar wyników SQL i payload API, licznik SQL/request, CPU i RAM. Pełne logi produkcyjne mogą ujawniać PII i generować narzut. Cache wyniku nie poprawia SQL, uwzględnij staleness, invalidation, tenant/permissions, współdzielenie między replikami.</p>
+<h3 id="kb-typeorm-migrations">22. Migracje i schema production</h3>
+<p>synchronize:true jest wygodne w prototypie, lecz może usunąć kolumny/dane i generować locki. Production: synchronize:false, kontrolowane migracje i review DDL. Generowanie migracji to propozycja — zweryfikuj, czy rename nie stał się drop/add.</p>
+<pre><code>typeorm migration:generate -d dist/data-source.js src/migrations/AddOrderStatus
+
+// Preferuj expand/contract:
+// 1. Dodaj nową kolumnę, zachowaj starą.
+// 2. Wdróż kod kompatybilny z obiema.
+// 3. Backfill małymi porcjami (checkpoint).
+// 4. Przełącz odczyt, zweryfikuj.
+// 5. Usuń starą kolumnę po wycofaniu starych instancji.
+
+class AddOrdersIndex1760000000000 implements MigrationInterface {
+  transaction = false;
+  async up(queryRunner: QueryRunner) {
+    await queryRunner.query('CREATE INDEX CONCURRENTLY orders_lookup_idx ON orders (tenant_id, status, created_at DESC)');
+  }
+  async down(queryRunner: QueryRunner) {
+    await queryRunner.query('DROP INDEX CONCURRENTLY orders_lookup_idx');
+  }
+}
+// migrationsTransactionMode: 'each' lub 'none' dla override per migration.
+// @Index('customers_lower_email_idx', { synchronize: false })</code></pre>
+<p>CREATE INDEX CONCURRENTLY poza tx, nadal generuje I/O i locki, może pozostawić invalid index po błędzie. Ręczne migracje do expression, covering i innych specjalnych PG indexes; wyłącz synchronizację danego indeksu, jeśli ORM nie obsługuje definicji. Przy skalowaniu uruchamiaj migrations kontrolowanym jobem zamiast przypadkowo we wszystkich replikach.</p>
+<h3 id="kb-typeorm-soft">23. Soft delete</h3>
+<pre><code>@DeleteDateColumn({ name: 'deleted_at', type: 'timestamptz' })
+deletedAt!: Date | null;
+await repo.softDelete({ id, tenantId });
+await repo.restore({ id, tenantId });
+await repo.find({ withDeleted: true });
+
+-- SQL (partial unique index):
+CREATE UNIQUE INDEX users_active_email_unique
+ON users (tenant_id, email) WHERE deleted_at IS NULL;</code></pre>
+<p>Soft delete zachowuje rekord, więc zwykły UNIQUE nadal blokuje ponowny zapis. Partial unique pozwala na unikalność aktywnych, ale restore może mieć konflikt. Soft delete nie uruchamia ON DELETE CASCADE; rośnie storage i backup, potrzebna polityka retencji.</p>
+<h3 id="kb-typeorm-replicas">24. Read replicas oraz read-after-write</h3>
+<pre><code>await repo.update(orderId, { status: 'completed' });
+const order = await repo.findOneBy({ id: orderId }); // replica lag może zwrócić stary stan
+
+const runner = dataSource.createQueryRunner('master');
+try {
+  return await runner.manager.findOneBy(Order, { id: orderId });
+} finally {
+  await runner.release();
+}</code></pre>
+<p>Routing zależny od driver/config: standardowa replikacja może kierować find/SELECT do replica, zapis do primary; raw SQL często do primary. Use explicit primary read gdy wymagane freshness. Nie przekierowuj wszystkich odczytów bez analizy consistency, liczby pul, replication lag i failover.</p>
+<h3 id="kb-typeorm-testing">25. Testowanie persystencji</h3>
+<table><thead><tr><th scope="col">Rodzaj testu</th><th scope="col">Co weryfikuje</th></tr></thead><tbody><tr><td>Unit mock repo</td><td>Logika biznesowa</td></tr><tr><td>Integration PostgreSQL + Testcontainers</td><td>Mapowanie, SQL, constraints, tx</td></tr><tr><td>Concurrency</td><td>Race, lock, CAS</td></tr><tr><td>Migration</td><td>Zgodność schematu i zachowanie danych</td></tr><tr><td>Load</td><td>Pool, N+1, latency, CPU, throughput</td></tr></tbody></table>
+<p>SQLite nie odwzoruje PostgreSQL JSONB, partial indexes, locking FOR UPDATE/SKIP LOCKED, isolation, typów i planera. Krytyczne testy persystencji na prawdziwym PostgreSQL. <a href="testing.html">Strategia jakości i failure modes</a>.</p>
+<h3 id="kb-typeorm-pitfalls">26. Najczęstsze błędy — ściąga</h3>
+<table><thead><tr><th scope="col">Pułapka</th><th scope="col">Rozwiązanie</th></tr></thead><tbody><tr><td>save() do wszystkiego</td><td>insert/update/upsert zgodnie z semantyką</td></tr><tr><td>Pełne encje / eager/lazy</td><td>Projection, getRawMany, explicit relations</td></tr><tr><td>N+1 / Promise.all</td><td>Batch lub JOIN, bounded concurrency</td></tr><tr><td>Join explosion</td><td>Batch relations, preagregacja</td></tr><tr><td>cascade:true</td><td>Jawne operacje</td></tr><tr><td>Repo w złej transakcji</td><td>Transactional manager</td></tr><tr><td>QueryRunner leak</td><td>finally release</td></tr><tr><td>Lost update / sam VersionColumn</td><td>Atomic conditional UPDATE / CAS</td></tr><tr><td>Długie tx</td><td>Krótka transakcja, bez external calls</td></tr><tr><td>synchronize:true</td><td>Migracje z review</td></tr><tr><td>Duży OFFSET / zbędny count</td><td>Keyset / take+1</td></tr><tr><td>null/undefined lub kolejne where</td><td>Walidacja filtrów / andWhere</td></tr><tr><td>afterInsert publish</td><td>Transactional Outbox</td></tr><tr><td>bigint/numeric jako number</td><td>string/decimal/bigint</td></tr><tr><td>Brak pomiaru SQL</td><td>Logging, EXPLAIN, observability</td></tr></tbody></table>
+<h3 id="kb-typeorm-checklist">27. Checklista code review</h3>
+<ol><li>Sprawdzam rzeczywiste SQL i liczbę zapytań/request.</li><li>Pobieram wymagane kolumny, dobieram relacje do cardinality, porównuję getMany/getRawMany.</li><li>Dobieram write API zgodne z semantyką; reguły integralności wymuszam constraintami.</li><li>Wszystkie operacje tx na właściwym managerze, QueryRunner zawsze release, zwięzłe tx.</li><li>Weryfikuję współbieżność, retry, lost update i zewnętrzne efekty.</li><li>Kontroluję pule, rozmiar batchów, staleness replik/cache i migracje.</li><li>Nie używam synchronize:true w produkcji; testy prawdziwej bazy i migracji; analizuję EXPLAIN.</li></ol>
+<h3 id="kb-typeorm-recommendations">28. Dobór abstrakcji i dokumentacja</h3>
+<p>Repository API dla CRUD, QueryBuilder dla dynamicznych filtrów, raw SQL dla zaawansowanego PG, batch/COPY dla telemetrii i importów, DB constraints dla integralności, tx/locking dla konkurencji, explicit migrations, obserwowalność. ORM nie powinien ukrywać SQL za każdą cenę.</p>
+<p>Źródła: <a href="https://typeorm.io/docs/working-with-entity-manager/repository-api/">Repository API</a> · <a href="https://typeorm.io/docs/query-builder/select-query-builder/">QueryBuilder</a> · <a href="https://typeorm.io/docs/transactions/">Transactions</a> · <a href="https://typeorm.io/docs/relations/relations/">Relations</a> · <a href="https://typeorm.io/docs/performance-optimization/efficient-use-of-query-builder/">Performance</a> · <a href="https://typeorm.io/docs/listeners-and-subscribers/">Listeners &amp; subscribers</a> · <a href="https://typeorm.io/docs/data-source/null-and-undefined-handling/">Null/undefined</a> · <a href="https://typeorm.io/docs/migrations/setup/">Migrations</a> · <a href="https://typeorm.io/blog/typeorm-1-0/">TypeORM 1.0</a> · <a href="https://www.postgresql.org/docs/18/transaction-iso.html">Transaction isolation</a>.</p></section><section class="section" id="sources"><h2 id="kb-dokumentacja-i-powiazania">Dokumentacja i powiązania</h2><p>Przykłady SQL i plany są ilustracyjne, nie wynikiem pomiarów. Referencje PostgreSQL 18; część mechanizmów (np. pg_stat_io) zależy od wersji. Dostosuj konfigurację do instancji i workloadu; nie testowano na produkcyjnej bazie.</p><p><a href="https://www.postgresql.org/docs/18/performance-tips.html">PostgreSQL 18 performance tips</a></p><p><a href="https://www.postgresql.org/docs/18/using-explain.html">EXPLAIN</a></p><p><a href="https://www.postgresql.org/docs/18/pgstatstatements.html">pg_stat_statements</a></p><p><a href="https://www.postgresql.org/docs/18/monitoring-stats.html">monitoring stats</a></p><p><a href="https://www.postgresql.org/docs/18/auto-explain.html">auto_explain</a></p><p><a href="https://www.postgresql.org/docs/18/planner-stats.html">planner statistics</a></p><p><a href="https://www.postgresql.org/docs/18/sql-prepare.html">PREPARE</a></p><p><a href="https://www.postgresql.org/docs/18/ddl-constraints.html">constraints</a></p><p><a href="https://www.postgresql.org/docs/18/ddl-partitioning.html">partitioning</a></p><p><a href="https://www.postgresql.org/docs/18/routine-vacuuming.html">vacuum</a></p><p><a href="https://www.postgresql.org/docs/18/runtime-config-resource.html">resource configuration</a></p><p><a href="https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_DatabaseInsights.html">RDS Database Insights</a></p><p>Powiązane: <a href="postgres.html">PostgreSQL</a> · <a href="database-indexes.html">Database indexes</a> · <a href="concurrency.html">Concurrency</a> · <a href="operations.html">Observability</a> · <a href="testing.html">Testing</a>.</p></section><section class="section"><h2 id="kb-powiazany-deep-dive-lambda-i-polaczenia-db">Powiązany deep dive: Lambda i połączenia DB</h2><p><a href="lambda.html#db-connections">Node.js Lambda — connection lifecycle, pooling, RDS Proxy, IAM i freeze/thaw</a>.</p></section><section class="section"><h2 id="kb-powiazany-deep-dive-skalowanie-aplikacji-i-bazy">Powiązany deep dive: skalowanie aplikacji i bazy</h2><p><a href="architecture.html#horizontal-scaling">ALB, ECS Auto Scaling, read replicas, WAL, read-after-write i write scaling</a>.</p></section><section class="section"><h2 id="kb-powiazany-deep-dive-redis">Powiązany deep dive: Redis</h2><p><a href="data-messaging.html#redis-deep-dive">Redis — Node.js, cache, atomicity, distributed state i production patterns</a>.</p></section><footer><a href="index.html">Wszystkie rozdziały</a></footer></main></div><dialog class="kb-search-dialog" id="kb-search" aria-labelledby="kb-search-title"><div class="kb-search-header"><h2 id="kb-search-title">Szukaj w bazie wiedzy</h2><form method="dialog"><button type="submit" class="kb-icon-button" aria-label="Zamknij wyszukiwarkę">✕</button></form></div><div class="kb-search-fields"><label for="kb-query">Słowo kluczowe lub fraza</label><input id="kb-query" type="search" placeholder="np. useLayoutEffect, Redis, IAM..." maxlength="160" autocomplete="off" spellcheck="false"><label for="kb-category">Sekcja</label><select id="kb-category"><option value="">Wszystkie sekcje</option><option value="Cloud">Cloud</option><option value="Backend">Backend</option><option value="Frontend">Frontend</option><option value="General">General</option></select></div><p id="kb-search-status" class="kb-search-status" role="status" aria-live="polite">Wpisz co najmniej 2 znaki.</p><ol id="kb-results" class="kb-results" aria-label="Wyniki wyszukiwania"></ol></dialog></body></html>
