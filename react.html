@@ -17,7 +17,7 @@
 .section h3[id]{scroll-margin-top:16px}
 @media(max-width:600px){.flow-track{flex-direction:column}.flow-arrow{transform:rotate(90deg);align-self:center}.flow-node{flex:auto}.react-flow{padding:10px}}
 @media print{.react-flow,.flow-node,.react-details{background:#fff;color:#111;border-color:#aaa}.flow-node strong,.flow-node small,.react-flow figcaption,.react-details summary{color:#111}}
-</style><meta name="kb-category" content="Frontend"><script src="site.js" defer></script></head><body><header class="kb-mobile-bar" aria-label="Nawigacja mobilna"><button type="button" class="kb-icon-button" id="kb-menu-toggle" aria-label="Otwórz menu rozdziałów" aria-expanded="false" aria-controls="kb-sidebar"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>Menu</span></button><a class="kb-mobile-brand" href="index.html">Engineering KB</a><button type="button" class="kb-icon-button kb-search-trigger" aria-label="Szukaj w bazie wiedzy"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg></button></header><div class="layout"><aside class="sidebar" id="kb-sidebar"><strong>Senior Engineering KB</strong><button type="button" class="kb-search-trigger kb-search-sidebar"><span>Szukaj w bazie</span><kbd>Ctrl / ⌘ K</kbd></button><nav aria-label="Rozdziały"><a href="index.html">⌂ Spis treści</a><section class="kb-nav-group kb-group-cloud" aria-label="Cloud"><h2>Cloud <span>7</span></h2><a href="aws.html">AWS — architektura</a><a href="lambda.html">Lambda</a><a href="api-gateway.html">API Gateway</a><a href="compute.html">ECS / Fargate / EC2</a><a href="messaging.html">SQS / SNS / EventBridge</a><a href="s3.html">S3</a><a href="aws-security.html">IAM / VPC / RDS</a></section><section class="kb-nav-group kb-group-backend" aria-label="Backend"><h2>Backend <span>9</span></h2><a href="node-typescript.html">Node.js / runtime</a><a href="backend-api.html">Backend API</a><a href="postgres.html">PostgreSQL</a><a href="postgres-performance.html">PostgreSQL performance &amp; design</a><a href="database-indexes.html">Database indexes</a><a href="concurrency.html">Concurrency control</a><a href="nosql.html">NoSQL / MongoDB / DocumentDB</a><a href="data-messaging.html">DynamoDB / Redis / Kafka</a><a href="sap.html">SAP integration</a></section><section class="kb-nav-group kb-group-frontend" aria-label="Frontend"><h2>Frontend <span>2</span></h2><a href="react.html" aria-current="page">React / frontend</a><a href="nextjs.html">Next.js / App Router</a></section><section class="kb-nav-group kb-group-general" aria-label="General"><h2>General <span>6</span></h2><a href="architecture.html">Mikroserwisy / system design</a><a href="patterns.html">Clean Code / Design Patterns</a><a href="typescript.html">TypeScript</a><a href="testing.html">Testowanie</a><a href="operations.html">Observability / SRE</a><a href="interview.html">Case study: system zamówień</a></section></nav></aside><main><div class="eyebrow">Engineering / Deep dive</div><h1>React — rendering, state i architektura frontendu</h1><p class="lead">React 19.3 · diagramy mechanizmów, przykłady TypeScript/TSX, hooki, layout, Zustand, Redux Toolkit i praktyka produkcyjna</p><div class="toplinks"><a href="#s1">1. Render i commit, reconciliation, identity</a><a href="#s2">2. Scheduling, state snapshot i batching</a><a href="#s3">3. Effects, stale closure i external stores</a><a href="#s4">4. Server state vs client state</a><a href="#s5">5. Performance: od pomiaru do optymalizacji</a><a href="#s6">6. SSR, hydration, RSC i granice bundle</a><a href="#s7">7. Architektura, dostępność i bezpieczeństwo</a><a href="#practice">Praktyka</a><a href="#advanced-react">8. Advanced React</a><a href="#hooks">9. Wszystkie hooki</a><a href="#layout-modern">10. Layout i React 19.3</a><a href="#zustand">11. Zustand</a><a href="#redux">12. Redux Toolkit</a><a href="#state-comparison">13. Porównanie i migracja</a></div><section class="section" id="s1"><h2 id="kb-1-render-i-commit-reconciliation-identity">1. Render i commit, reconciliation, identity</h2><figure class="react-flow"><figcaption>Co dzieje się po aktualizacji stanu</figcaption><div class="flow-track"><div class="flow-node"><strong>Trigger</strong><small>setState / context / store</small></div><span class="flow-arrow" aria-hidden="true">→</span><div class="flow-node"><strong>Render</strong><small>Fiber: nowe drzewo, może być przerwany</small></div><span class="flow-arrow" aria-hidden="true">→</span><div class="flow-node"><strong>Commit</strong><small>Zastosowanie zmian DOM</small></div><span class="flow-arrow" aria-hidden="true">→</span><div class="flow-node"><strong>Browser</strong><small>Style / layout / paint</small></div></div></figure><p>Render nie jest równoznaczny ze zmianą DOM. React porównuje typ, pozycję i key; zachowuje stan, gdy tożsamość komponentu pozostaje taka sama.</p><pre><code>// ŹLE: key=index przy reorder przypisuje stan do pozycji
+</style><meta name="kb-category" content="Frontend"><script src="site.js" defer></script></head><body><header class="kb-mobile-bar" aria-label="Nawigacja mobilna"><button type="button" class="kb-icon-button" id="kb-menu-toggle" aria-label="Otwórz menu rozdziałów" aria-expanded="false" aria-controls="kb-sidebar"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>Menu</span></button><a class="kb-mobile-brand" href="index.html">Engineering KB</a><button type="button" class="kb-icon-button kb-search-trigger" aria-label="Szukaj w bazie wiedzy"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg></button></header><div class="layout"><aside class="sidebar" id="kb-sidebar"><strong>Senior Engineering KB</strong><button type="button" class="kb-search-trigger kb-search-sidebar"><span>Szukaj w bazie</span><kbd>Ctrl / ⌘ K</kbd></button><nav aria-label="Rozdziały"><a href="index.html">⌂ Spis treści</a><section class="kb-nav-group kb-group-cloud" aria-label="Cloud"><h2>Cloud <span>7</span></h2><a href="aws.html">AWS — architektura</a><a href="lambda.html">Lambda</a><a href="api-gateway.html">API Gateway</a><a href="compute.html">ECS / Fargate / EC2</a><a href="messaging.html">SQS / SNS / EventBridge</a><a href="s3.html">S3</a><a href="aws-security.html">IAM / VPC / RDS</a></section><section class="kb-nav-group kb-group-backend" aria-label="Backend"><h2>Backend <span>9</span></h2><a href="node-typescript.html">Node.js / runtime</a><a href="backend-api.html">Backend API</a><a href="postgres.html">PostgreSQL</a><a href="postgres-performance.html">PostgreSQL performance &amp; design</a><a href="database-indexes.html">Database indexes</a><a href="concurrency.html">Concurrency control</a><a href="nosql.html">NoSQL / MongoDB / DocumentDB</a><a href="data-messaging.html">DynamoDB / Redis / Kafka</a><a href="sap.html">SAP integration</a></section><section class="kb-nav-group kb-group-frontend" aria-label="Frontend"><h2>Frontend <span>2</span></h2><a href="react.html" aria-current="page">React / frontend</a><a href="nextjs.html">Next.js / App Router</a></section><section class="kb-nav-group kb-group-general" aria-label="General"><h2>General <span>6</span></h2><a href="architecture.html">Mikroserwisy / system design</a><a href="patterns.html">Clean Code / Design Patterns</a><a href="typescript.html">TypeScript</a><a href="testing.html">Testowanie</a><a href="operations.html">Observability / SRE</a><a href="interview.html">Case study: system zamówień</a></section></nav></aside><main><div class="eyebrow">Engineering / Deep dive</div><h1>React — rendering, state i architektura frontendu</h1><p class="lead">React 19.3 · diagramy mechanizmów, przykłady TypeScript/TSX, hooki, layout, Zustand, Redux Toolkit i praktyka produkcyjna</p><div class="toplinks"><a href="#s1">1. Render i commit, reconciliation, identity</a><a href="#s2">2. Scheduling, state snapshot i batching</a><a href="#s3">3. Effects, stale closure i external stores</a><a href="#s4">4. Server state vs client state</a><a href="#s5">5. Performance: od pomiaru do optymalizacji</a><a href="#s6">6. SSR, hydration, RSC i granice bundle</a><a href="#s7">7. Architektura, dostępność i bezpieczeństwo</a><a href="#practice">Praktyka</a><a href="#advanced-react">8. Advanced React</a><a href="#hooks">9. Wszystkie hooki</a><a href="#layout-modern">10. Layout i React 19.3</a><a href="#zustand">11. Zustand</a><a href="#redux">12. Redux Toolkit</a><a href="#state-comparison">13. Porównanie i migracja</a><a href="#render-hooks-practice">14. Praktyczna powtórka: hooki, renderowanie i optymalizacja</a></div><section class="section" id="s1"><h2 id="kb-1-render-i-commit-reconciliation-identity">1. Render i commit, reconciliation, identity</h2><figure class="react-flow"><figcaption>Co dzieje się po aktualizacji stanu</figcaption><div class="flow-track"><div class="flow-node"><strong>Trigger</strong><small>setState / context / store</small></div><span class="flow-arrow" aria-hidden="true">→</span><div class="flow-node"><strong>Render</strong><small>Fiber: nowe drzewo, może być przerwany</small></div><span class="flow-arrow" aria-hidden="true">→</span><div class="flow-node"><strong>Commit</strong><small>Zastosowanie zmian DOM</small></div><span class="flow-arrow" aria-hidden="true">→</span><div class="flow-node"><strong>Browser</strong><small>Style / layout / paint</small></div></div></figure><p>Render nie jest równoznaczny ze zmianą DOM. React porównuje typ, pozycję i key; zachowuje stan, gdy tożsamość komponentu pozostaje taka sama.</p><pre><code>// ŹLE: key=index przy reorder przypisuje stan do pozycji
 items.map((item, index) =&gt; &lt;Row key={index} item={item} /&gt;)
 // DOBRZE: identity domenowe
 items.map(item =&gt; &lt;Row key={item.id} item={item} /&gt;)
@@ -575,4 +575,251 @@ const recipeQuery = useQuery({
 })
 // PR 2: przenieś tylko local UI/draft (nie recipeQuery.data)
 const activeNodeId = useScopedEditor(s =&gt; s.activeNodeId)
-// PR 3: usuń stary Redux selector, actions i effects po migracji konsumentów</code></pre><p>Nie utrzymuj dwukierunkowej synchronizacji dwóch store przez useEffect. Tymczasowy adapter powinien mieć jednokierunkowy przepływ i jasny owner. Duży recipe editor: per-tab store, normalizacja nodes/edges, narrow selectors, jeden WS manager na tenant/session, Query dla persistowanych danych, wersjonowane eventy i draft baseVersion. Mierz commit duration, ws/listener count, heap po wielokrotnym open/close i regresje uprawnień. Zachowaj Redux tam, gdzie action-based workflow ma realną wartość; migracja nie jest automatycznie zyskiem performance.</p><p><strong>Praktyczna reguła:</strong> nie zastępuj każdego useState globalnym store; nie zastępuj Query cache Zustandem; nie dodawaj Redux tylko dla prostego shared boolean. Wybierz na podstawie ownership, lifecycle i kosztu złożoności.</p></section><section class="section"><h2 id="kb-dokumentacja-referencyjna">Dokumentacja referencyjna</h2><p><a href="https://react.dev/learn/render-and-commit">render-and-commit</a></p><p><a href="https://react.dev/learn/state-as-a-snapshot">state-as-a-snapshot</a></p><p><a href="https://react.dev/learn/synchronizing-with-effects">synchronizing-with-effects</a></p><p><a href="https://react.dev/reference/react/useSyncExternalStore">useSyncExternalStore</a></p><p><a href="https://tanstack.com/query/latest/docs/framework/react/guides/important-defaults">important-defaults</a></p></section><section class="section"><h2 id="kb-powiazany-deep-dive-next-js">Powiązany deep dive: Next.js</h2><p><a href="nextjs.html">Next.js — App Router, cache i architektura produkcyjna</a> · <a href="nextjs.html#freshness">Aktualizacja danych po SSR</a> · <a href="nextjs.html#realtime">WebSocket, SSE i snapshot/replay</a>.</p></section><footer><a href="index.html">Wszystkie rozdziały</a></footer></main></div><dialog class="kb-search-dialog" id="kb-search" aria-labelledby="kb-search-title"><div class="kb-search-header"><h2 id="kb-search-title">Szukaj w bazie wiedzy</h2><form method="dialog"><button type="submit" class="kb-icon-button" aria-label="Zamknij wyszukiwarkę">✕</button></form></div><div class="kb-search-fields"><label for="kb-query">Słowo kluczowe lub fraza</label><input id="kb-query" type="search" placeholder="np. useLayoutEffect, Redis, IAM..." maxlength="160" autocomplete="off" spellcheck="false"><label for="kb-category">Sekcja</label><select id="kb-category"><option value="">Wszystkie sekcje</option><option value="Cloud">Cloud</option><option value="Backend">Backend</option><option value="Frontend">Frontend</option><option value="General">General</option></select></div><p id="kb-search-status" class="kb-search-status" role="status" aria-live="polite">Wpisz co najmniej 2 znaki.</p><ol id="kb-results" class="kb-results" aria-label="Wyniki wyszukiwania"></ol></dialog></body></html>
+// PR 3: usuń stary Redux selector, actions i effects po migracji konsumentów</code></pre><p>Nie utrzymuj dwukierunkowej synchronizacji dwóch store przez useEffect. Tymczasowy adapter powinien mieć jednokierunkowy przepływ i jasny owner. Duży recipe editor: per-tab store, normalizacja nodes/edges, narrow selectors, jeden WS manager na tenant/session, Query dla persistowanych danych, wersjonowane eventy i draft baseVersion. Mierz commit duration, ws/listener count, heap po wielokrotnym open/close i regresje uprawnień. Zachowaj Redux tam, gdzie action-based workflow ma realną wartość; migracja nie jest automatycznie zyskiem performance.</p><p><strong>Praktyczna reguła:</strong> nie zastępuj każdego useState globalnym store; nie zastępuj Query cache Zustandem; nie dodawaj Redux tylko dla prostego shared boolean. Wybierz na podstawie ownership, lifecycle i kosztu złożoności.</p></section><section class="section" id="render-hooks-practice"><h2 id="kb-render-hooks-praktyka">14. Praktyczna powtórka: renderowanie, kolejność hooków i pułapki optymalizacji</h2>
+<p>Najważniejsze pytanie nie brzmi „jak uniknąć każdego renderu?”, lecz „co uruchamia pracę, jaka jest jej cena i czy użytkownik ją odczuwa?”. Optymalizowanie bez pomiaru, szczególnie poprzez masowe dodawanie memo, może zwiększyć koszt i utrudnić utrzymanie kodu.</p>
+<h3 id="kb-render-lifecycle-practice">1. Trigger, render, commit, effects i paint</h3>
+<figure class="react-flow"><figcaption>Typowy przebieg aktualizacji (nie jest to sztywna gwarancja kolejności paint i passive effect)</figcaption><div class="flow-track"><div class="flow-node"><strong>Trigger</strong><small>State, props rodzica, context, external store</small></div><span class="flow-arrow" aria-hidden="true">→</span><div class="flow-node"><strong>Render</strong><small>Wywołanie komponentu i obliczenie JSX</small></div><span class="flow-arrow" aria-hidden="true">→</span><div class="flow-node"><strong>Commit</strong><small>Mutacje DOM, layout effects</small></div><span class="flow-arrow" aria-hidden="true">→</span><div class="flow-node"><strong>Paint</strong><small>Przeglądarka renderuje obraz</small></div><span class="flow-arrow" aria-hidden="true">→</span><div class="flow-node"><strong>Passive effects</strong><small>Synchronizacja z otoczeniem</small></div></div></figure>
+<p>Render to wywołanie funkcji komponentu i obliczenie kolejnego drzewa. Commit stosuje zaakceptowane zmiany. Remount to utrata wcześniejszej tożsamości i stanu komponentu oraz ponowne zamontowanie. Render może zostać powtórzony, przerwany lub odrzucony bez commitu; dlatego render musi być czysty. useLayoutEffect wykonuje się po mutacjach DOM i przed paint; useEffect zwykle po paint, ale może wykonać się wcześniej (np. aktualizacja związana z interakcją lub flush po aktualizacji z layout effect). Nie buduj logiki na założeniu „useEffect zawsze po paint”.</p>
+<table><thead><tr><th scope="col">Co się zmienia?</th><th scope="col">Czy powoduje render?</th></tr></thead><tbody><tr><td>setState / dispatch</td><td>Tak, o ile aktualizacja nie zostanie pominięta przez React.</td></tr><tr><td>Render rodzica</td><td>Domyślnie renderuje potomków; istnieją granice memoizacji i zachowanie tej samej referencji elementu.</td></tr><tr><td>Context / external store</td><td>Tak, dla subskrybujących konsumentów, gdy ich obserwowana wartość się zmienia.</td></tr><tr><td>ref.current / zwykła zmienna</td><td>Nie; nie zgłasza aktualizacji Reactowi.</td></tr><tr><td>Stan potomka</td><td>Nie uruchamia automatycznie funkcji rodzica. React może przejść przez odpowiednie poddrzewo, nie wywołując kodu rodzica.</td></tr></tbody></table>
+<pre><code>function Example() {
+  console.log("render start");
+  const [count, setCount] = useState(0);
+  const doubled = useMemo(() =&gt; {
+    console.log("memo calculation");
+    return count * 2;
+  }, [count]);
+  useLayoutEffect(() =&gt; {
+    console.log("layout effect");
+  }, [count]);
+  useEffect(() =&gt; {
+    console.log("passive effect");
+  }, [count]);
+  console.log("render end");
+  return &lt;button onClick={() =&gt; setCount(c =&gt; c + 1)}&gt;{doubled}&lt;/button&gt;;
+}</code></pre>
+<p>Na typowym pierwszym montażu poza StrictMode: render start → memo calculation → render end → layout effect → passive effect. Przy kolejnym renderze bez zmiany count kalkulacja memo może zostać pominięta, a oba efekty z tym dependency nie są ponownie uruchamiane. Kolejność hooków wewnątrz komponentu pozostaje stała, ale schedulowanie commitów i efektów różnych komponentów nie powinno być kontraktem aplikacji. Hooki wywołujemy na najwyższym poziomie komponentów/custom hooks, nie warunkowo ani w pętlach; szczególnym wyjątkiem jest API <code>use</code> (ma własne reguły, m.in. nie otaczamy go try/catch).</p>
+<h3 id="kb-state-snapshot-practice">2. State snapshot, batching i referencje</h3>
+<pre><code>// count === 0 w aktualnym renderze
+setCount(count + 1);
+setCount(count + 1);
+setCount(count + 1);
+console.log(count); // nadal 0; kolejny stan: 1
+
+// Każdy updater otrzymuje wynik poprzedniego:
+setCount(c =&gt; c + 1);
+setCount(c =&gt; c + 1);
+setCount(c =&gt; c + 1);
+// kolejny stan: +3</code></pre>
+<p>State jest snapshotem danego renderu; setter planuje aktualizację, nie mutuje lokalnej zmiennej. React grupuje aktualizacje (automatic batching także poza typowymi handlerami od React 18); nie oznacza to, że wszystkie aktualizacje z całej aplikacji zawsze trafią do jednego commitu. Updater powinien być czysty, ponieważ React może wywołać go dodatkowo w development.</p>
+<pre><code>// ŹLE: mutacja tego samego obiektu
+user.name = "Ada";
+setUser(user);
+
+// DOBRZE: nowa referencja
+setUser(prev =&gt; ({ ...prev, name: "Ada" }));
+
+// Lazy initializer: tylko przy inicjalizacji stanu
+const [data, setData] = useState(() =&gt; parseLargeFile());</code></pre>
+<p>React może pominąć aktualizację, gdy stan jest równy zgodnie z Object.is. Z kolei nowe obiekty o tej samej treści nie są referencyjnie równe. Lazy initializer nie jest gwarancją dokładnie jednego wywołania w development StrictMode; nie może wykonywać side effectów.</p>
+<h3 id="kb-effects-practice">3. useEffect: synchronizacja, a nie mechanizm liczenia wszystkiego</h3>
+<table><thead><tr><th scope="col">Dependencies</th><th scope="col">Zachowanie efektu</th></tr></thead><tbody><tr><td>Brak drugiego argumentu</td><td>Po każdym commicie komponentu, o ile efekt ma zostać wykonany.</td></tr><tr><td>[]</td><td>Po montażu (także ponowne setup/cleanup w development StrictMode i ponowne zamontowanie).</td></tr><tr><td>[id]</td><td>Po montażu i zmianie id według Object.is; poprzedni cleanup przed nowym setup.</td></tr></tbody></table>
+<pre><code>useEffect(() =&gt; {
+  const connection = createConnection(serverUrl, roomId);
+  connection.connect();
+  return () =&gt; connection.disconnect();
+}, [serverUrl, roomId]);</code></pre>
+<p>Zmiana A → B: connect A (mount) → disconnect A → connect B (zmiana dependency) → disconnect B (unmount). StrictMode w development może wykonać setup → cleanup → setup, żeby wykryć nieodwracalną inicjalizację, wycieki listenerów i socketów. Należy poprawić cleanup, a nie wyłączać StrictMode.</p>
+<pre><code>// ŹLE: redundantny stan pochodny; drugi render po efekcie
+const [activeUsers, setActiveUsers] = useState([]);
+useEffect(() =&gt; {
+  setActiveUsers(users.filter(u =&gt; u.active));
+}, [users]);
+
+// DOBRZE: oblicz podczas renderu
+const activeUsers = users.filter(u =&gt; u.active);
+
+// Jeśli pomiar wykazał koszt i users zwykle ma stabilną referencję:
+const activeUsers = useMemo(() =&gt; users.filter(u =&gt; u.active), [users]);</code></pre>
+<pre><code>// ŹLE: obiekt nowy przy każdym renderze
+const options = { serverUrl, roomId };
+useEffect(() =&gt; {
+  const connection = createConnection(options);
+  connection.connect();
+  return () =&gt; connection.disconnect();
+}, [options]);
+
+// DOBRZE: utwórz go w efekcie
+useEffect(() =&gt; {
+  const connection = createConnection({ serverUrl, roomId });
+  connection.connect();
+  return () =&gt; connection.disconnect();
+}, [serverUrl, roomId]);</code></pre>
+<pre><code>// ŹLE: closure przechwytuje początkowe count
+useEffect(() =&gt; {
+  const timer = setInterval(() =&gt; setCount(count + 1), 1000);
+  return () =&gt; clearInterval(timer);
+}, []);
+
+// DOBRZE: zależność od poprzedniego stanu, bez restartu timera
+useEffect(() =&gt; {
+  const timer = setInterval(() =&gt; setCount(c =&gt; c + 1), 1000);
+  return () =&gt; clearInterval(timer);
+}, []);</code></pre>
+<p>Jeśli efekt powinien reagować na wartości, wymień je w dependencies; nie wyłączaj lint reguły exhaustive-deps. W React 19.2+ <code>useEffectEvent</code> pozwala wydzielić logikę wykonywaną z efektu, która ma czytać aktualne props/state bez ponownego uruchamiania synchronizacji. Nie jest uniwersalnym sposobem na usuwanie dependency ani callbackiem przekazywanym do children.</p>
+<pre><code>const onConnected = useEffectEvent(() =&gt; {
+  showNotification("Connected", theme);
+});
+
+useEffect(() =&gt; {
+  const ws = createConnection(roomId);
+  ws.on("connected", onConnected);
+  ws.connect();
+  return () =&gt; {
+    ws.off("connected", onConnected);
+    ws.disconnect();
+  };
+}, [roomId]); // zmiana theme nie wymaga reconnect</code></pre>
+<h3 id="kb-memo-practice">4. React.memo, useMemo, useCallback — różne narzędzia</h3>
+<table><thead><tr><th scope="col">API</th><th scope="col">Mechanizm</th><th scope="col">Czego nie rozwiązuje</th></tr></thead><tbody><tr><td>React.memo(Component)</td><td>Porównanie każdego propsa przez Object.is; może pominąć render przy aktualizacji rodzica.</td><td>Zmiany własnego state, contextu czy obserwowanego store.</td></tr><tr><td>useMemo(() =&gt; value, deps)</td><td>Cache wyniku obliczenia między renderami.</td><td>Nie zatrzymuje renderu komponentu; zależności mogą się zmienić, cache może być odrzucony.</td></tr><tr><td>useCallback(fn, deps)</td><td>Cache referencji funkcji (koncepcyjnie useMemo(() =&gt; fn, deps)).</td><td>Nie buforuje wyniku wywołania funkcji.</td></tr></tbody></table>
+<pre><code>const DataTable = memo(function DataTable({ config, onSelect }) {
+  // kosztowna tabela
+  return &lt;Table config={config} onSelect={onSelect} /&gt;;
+});
+
+function Dashboard() {
+  const [query, setQuery] = useState("");
+  // ŹLE: obie referencje są nowe przy każdym renderze.
+  return &lt;DataTable config={{ pageSize: 50 }}
+                    onSelect={row =&gt; console.log(row.id)} /&gt;;
+}
+
+// Jeśli naprawdę nie zależą od stanu komponentu:
+const tableConfig = { pageSize: 50 };
+const onSelect = row =&gt; console.log(row.id);
+function BetterDashboard() {
+  const [query, setQuery] = useState("");
+  return &lt;DataTable config={tableConfig} onSelect={onSelect} /&gt;;
+}
+
+// Gdy zależą od wartości reaktywnych:
+// const config = useMemo(() =&gt; ({ pageSize }), [pageSize]);
+// const onSelect = useCallback(row =&gt; select(tenantId, row.id), [tenantId, select]);</code></pre>
+<p>Gdy props są nowe na każdym renderze, memo najczęściej nie daje korzyści. Dla statycznych wartości wystarczy przeniesienie poza komponent; gdy zależą od state lub props, rozważ stabilizację po pomiarze. Przekazywanie prostych prymitywów zamiast rozbudowanych obiektów często daje lepszy efekt niż dodatkowa memoizacja.</p>
+<h3 id="kb-overmemo-practice">5. Nadmiar memo bywa regresją</h3>
+<pre><code>// Zwykle zbędne
+const fullName = useMemo(() =&gt; firstName + " " + lastName, [firstName, lastName]);
+const canEdit = useMemo(() =&gt; role === "admin", [role]);
+const onClick = useCallback(() =&gt; setOpen(true), []);
+
+// Zależność od obiektu tworzona w każdym renderze:
+const filters = { query, active: true };
+const result = useMemo(() =&gt; search(data, filters), [data, filters]); // cache niemal zawsze miss
+
+// Lepiej:
+const result = useMemo(() =&gt; search(data, { query, active: true }), [data, query]);</code></pre>
+<p>Memo wymaga przetwarzania hooka, porównania dependency / propsów i utrzymania referencji poprzednich wartości. Nie jest darmowe. useCallback dla zwykłego buttona bez wymagania stabilnej referencji zazwyczaj nie skraca renderowania. Własny comparator React.memo z deep equality może kosztować więcej niż render, zwłaszcza dla dużych lub zmiennych struktur; musi porównać również funkcje, bo closure ze starego renderu może czytać nieaktualny state.</p>
+<table><thead><tr><th scope="col">Hipotetyczne 100 renderów</th><th scope="col">Bez memo</th><th scope="col">Z memo (0,05 ms na render)</th></tr></thead><tbody><tr><td>Obliczenie 0,01 ms; trafienia 99/100</td><td>1 ms</td><td>5,01 ms</td></tr><tr><td>Obliczenie 5 ms; przeliczenie 5 razy</td><td>500 ms</td><td>30 ms</td></tr><tr><td>Obliczenie 5 ms; wszystkie dependencies się zmieniają</td><td>500 ms</td><td>505 ms</td></tr></tbody></table>
+<p>Wyłącznie model ilustracyjny kosztu, nie benchmark Reacta. Istotna jest częstotliwość trafień cache, koszt obliczenia i koszt porównania. React Compiler, gdy jest włączony i kod spełnia jego wymagania, może automatyzować część memoizacji; nie naprawi źle rozłożonego state, przetwarzania ogromnych list ani nadmiaru eventów.</p>
+<h3 id="kb-local-state-practice">6. Lokalizacja state i granice subskrypcji</h3>
+<figure class="react-flow"><figcaption>Stan wyszukiwarki zbyt wysoko</figcaption><div class="flow-track"><div class="flow-node"><strong>Dashboard (query)</strong><small>Każdy znak zmienia stan Dashboard</small></div><span class="flow-arrow" aria-hidden="true">→</span><div class="flow-node"><strong>Search</strong><small>Aktualizacja potrzebna</small></div><span class="flow-arrow" aria-hidden="true">→</span><div class="flow-node"><strong>HeavyChart / DeviceStatus / RecipeEditor</strong><small>Potencjalnie niepotrzebna praca</small></div></div></figure>
+<pre><code>// Lepiej: query ma właściciela w najmniejszym poddrzewie.
+function Dashboard() {
+  return &lt;&gt;
+    &lt;SearchSection /&gt;
+    &lt;HeavyChart /&gt;
+    &lt;DeviceStatus /&gt;
+    &lt;RecipeEditor /&gt;
+  &lt;/&gt;;
+}
+
+function SearchSection() {
+  const [query, setQuery] = useState("");
+  return &lt;&gt;
+    &lt;input value={query} onChange={e =&gt; setQuery(e.target.value)} /&gt;
+    &lt;Results query={query} /&gt;
+  &lt;/&gt;;
+}</code></pre>
+<p>Przeniesienie state nie eliminuje wszystkich renderów, ale odcina niepotrzebną kaskadę od źródła. Gdy stan jest potrzebny kilku komponentom, znajdź najniższego wspólnego właściciela lub store z precyzyjną subskrypcją. Custom hook sam w sobie nie jest granicą renderowania; aktualizacje jego state dotyczą komponentu, który go wywołuje.</p>
+<pre><code>// Context: nowy obiekt na każdy render providera
+&lt;AppContext value={{ user, theme, notifications }}&gt;
+  &lt;App /&gt;
+&lt;/AppContext&gt;
+
+// Podział według zakresu i częstotliwości aktualizacji
+&lt;UserContext value={user}&gt;
+  &lt;ThemeContext value={theme}&gt;
+    &lt;NotificationsContext value={notifications}&gt;&lt;App /&gt;&lt;/NotificationsContext&gt;
+  &lt;/ThemeContext&gt;
+&lt;/UserContext&gt;
+
+// Zustand: nie subskrybuj całego store
+const store = useAppStore(); // potencjalnie każda zmiana
+const user = useAppStore(state =&gt; state.user);
+
+// Kilka pól: oddzielne selektory albo stabilny płytki wynik
+const { user, theme } = useAppStore(useShallow(state =&gt; ({
+  user: state.user, theme: state.theme
+})));</code></pre>
+<p>Zmiana wartości contextu renderuje jego konsumentów, nawet gdy używają tylko niezmienionego pola obiektu; memo komponentu konsumenta tutaj nie wystarcza. Memoizacja provider value pomaga przy nieistotnych renderach providera, ale nie zatrzyma propagacji rzeczywistej zmiany wartości. Przy server state korzystaj z narzędzi takich jak TanStack Query i ich mechanizmów select/cache, zamiast kopiować całą odpowiedź do globalnego store.</p>
+<h3 id="kb-ref-layout-practice">7. useRef i useLayoutEffect: kiedy naprawdę?</h3>
+<p>useRef przechowuje mutable referencję bez uruchamiania renderu: DOM, socket, timer ID, uchwyt zasobu. Jeśli wartość wpływa na JSX, zwykle powinna być state. Nie czytaj ani nie zapisuj ref podczas renderu (poza bezpieczną przewidywalną inicjalizacją).</p>
+<pre><code>const tooltipRef = useRef&lt;HTMLDivElement&gt;(null);
+const [height, setHeight] = useState(0);
+useLayoutEffect(() =&gt; {
+  if (tooltipRef.current) {
+    setHeight(tooltipRef.current.getBoundingClientRect().height);
+  }
+}, []);</code></pre>
+<p>Layout effect pozwala dokonać pomiaru i synchronicznie poprawić pozycję przed paint (tooltip, modal, diagram, scroll); koszt blokuje paint i może wymusić kolejny render. Nie używaj go do pobierania danych czy zwykłych listenerów, gdy wystarczy useEffect. Dla elementów zmieniających rozmiar dynamicznie rozważ ResizeObserver z cleanup, unikając pętli pomiar → zapis → pomiar.</p>
+<h3 id="kb-transition-practice">8. Transition i deferred value nie przyspieszają samej pracy</h3>
+<pre><code>const HeavyResults = memo(function HeavyResults({ query }) {
+  return &lt;ExpensiveList query={query} /&gt;;
+});
+
+function Search() {
+  const [input, setInput] = useState("");
+  const [query, setQuery] = useState("");
+  const [isPending, startTransition] = useTransition();
+
+  function handleChange(e) {
+    const next = e.target.value;
+    setInput(next); // pilna aktualizacja kontrolowanego inputa
+    startTransition(() =&gt; setQuery(next)); // wynik może poczekać
+  }
+
+  return &lt;&gt;
+    &lt;input value={input} onChange={handleChange} /&gt;
+    {isPending &amp;&amp; &lt;span&gt;Aktualizuję wyniki…&lt;/span&gt;}
+    &lt;HeavyResults query={query} /&gt;
+  &lt;/&gt;;
+}
+
+// Alternatywa: const deferredQuery = useDeferredValue(input);
+// &lt;HeavyResults query={deferredQuery} /&gt;</code></pre>
+<p>Memoizowany HeavyResults może ominąć pilny render, jeśli query pozostaje takie samo. React może odroczyć/przerwać mniej pilny render. useTransition nie jest debounce ani throttle; useDeferredValue nie ustala okresu opóźnienia i nie zapobiega sam z siebie requestom sieciowym. Bardzo kosztowna synchroniczna funkcja nadal może blokować JS. Wirtualizacja ogranicza liczbę renderowanych elementów, agregacja/throttling ogranicza aktualizacje, Web Worker przenosi obliczenia poza główny wątek.</p>
+<h3 id="kb-remount-practice">9. Ukryte remounty: key, typ komponentu</h3>
+<pre><code>// ŹLE: nowa funkcja komponentu przy każdym renderze Parent
+function Parent() {
+  function Child() {
+    const [value, setValue] = useState("");
+    return &lt;input value={value} onChange={e =&gt; setValue(e.target.value)} /&gt;;
+  }
+  return &lt;Child /&gt;;
+}
+
+// DOBRZE: Child zdefiniowany na poziomie modułu.
+// ŹLE: &lt;Editor key={Math.random()} /&gt;
+// DOBRZE: &lt;Editor key={documentId} /&gt; jeśli zmiana dokumentu ma resetować draft.</code></pre>
+<p>Key index przy reorder może przypisać state do niewłaściwego elementu. Zmienny key albo nowy component type powoduje remount, a nie zwykły render. Objawy: reset inputa, utrata focusu, ponowny fetch, kolejne subskrypcje, restart animacji. Sprawdzaj to przed dodaniem memo.</p>
+<h3 id="kb-profiler-practice">10. Profilowanie i kolejność optymalizacji</h3>
+<pre><code>function onRender(id, phase, actualDuration, baseDuration) {
+  console.log({ id, phase, actualDuration, baseDuration });
+}
+&lt;Profiler id="Dashboard" onRender={onRender}&gt;
+  &lt;Dashboard /&gt;
+&lt;/Profiler&gt;</code></pre>
+<p>React DevTools Profiler pomaga znaleźć częste i kosztowne commity. actualDuration to czas renderowania poddrzewa dla danego commitu; baseDuration estymuje koszt bez korzystania z optymalizacji memoizacji na podstawie ostatnich czasów renderowania komponentów. Nie są to pełne czasy interakcji, paint czy layout. Browser Performance pokazuje long tasks, JS, style/layout, paint i zdarzenia. Mierz na produkcyjnym lub production-profiling buildzie z reprezentatywnymi danymi; development StrictMode oraz sam profiler zmieniają koszty.</p>
+<ol><li>Zmierz rzeczywisty problem: commit, long task, input lag, requesty, pamięć i liczba listenerów.</li><li>Przenieś stan bliżej właściciela; usuń niepotrzebne efekty i redundantny stan.</li><li>Zawęź context/store selectors, popraw identity i lifecycle subskrypcji.</li><li>Zmniejsz pracę: mniejszy payload, mniej elementów (virtualization), rzadsze lub zagregowane aktualizacje, tańsze algorytmy.</li><li>Zastosuj memo tylko przy stabilnych props/deps i realnym koszcie.</li><li>Zmierz ponownie; porównaj nie tylko średnią, ale najgorsze interakcje i regresje.</li></ol>
+<h3 id="kb-hook-cheat-sheet">11. Ściąga: dobór hooka</h3>
+<table><thead><tr><th scope="col">Potrzeba</th><th scope="col">Hook</th></tr></thead><tbody><tr><td>Stan UI / przejścia stanu</td><td>useState / useReducer</td></tr><tr><td>Synchronizacja z systemem zewnętrznym</td><td>useEffect</td></tr><tr><td>Pomiar przed paint</td><td>useLayoutEffect; useInsertionEffect głównie dla bibliotek CSS-in-JS</td></tr><tr><td>Wynik kosztownego obliczenia / stabilna funkcja</td><td>useMemo / useCallback</td></tr><tr><td>Mutable uchwyt / DOM / własne API ref</td><td>useRef / useImperativeHandle</td></tr><tr><td>Subskrypcja kontekstu lub zewnętrznego store</td><td>useContext / useSyncExternalStore</td></tr><tr><td>Priorytet aktualizacji / odroczenie wartości</td><td>useTransition / useDeferredValue</td></tr><tr><td>Id dla accessibility, nie dla key w liście</td><td>useId</td></tr><tr><td>Aktualna reaktywna wartość w wydzielonej logice efektu</td><td>useEffectEvent (19.2+)</td></tr><tr><td>Optymistyczny UI i async actions</td><td>useOptimistic / useActionState</td></tr></tbody></table>
+<p>Pełny opis API i szczegóły wersji: <a href="#hooks">komplet hooków</a>, <a href="#layout-modern">layout</a>, <a href="#zustand">Zustand</a>, <a href="#redux">Redux</a>. Dalsza dokumentacja: <a href="https://react.dev/learn/render-and-commit">Render and Commit</a> · <a href="https://react.dev/learn/state-as-a-snapshot">State as a Snapshot</a> · <a href="https://react.dev/learn/queueing-a-series-of-state-updates">Queueing State Updates</a> · <a href="https://react.dev/learn/you-might-not-need-an-effect">You Might Not Need an Effect</a> · <a href="https://react.dev/reference/react/useEffect">useEffect</a> · <a href="https://react.dev/reference/react/useEffectEvent">useEffectEvent</a> · <a href="https://react.dev/reference/react/memo">memo</a> · <a href="https://react.dev/reference/react/useMemo">useMemo</a> · <a href="https://react.dev/reference/react/useCallback">useCallback</a> · <a href="https://react.dev/reference/react/useRef">useRef</a> · <a href="https://react.dev/reference/react/useLayoutEffect">useLayoutEffect</a> · <a href="https://react.dev/reference/react/useDeferredValue">useDeferredValue</a> · <a href="https://react.dev/reference/react/Profiler">Profiler</a> · <a href="https://react.dev/reference/react/StrictMode">StrictMode</a> · <a href="https://react.dev/learn/preserving-and-resetting-state">Preserving and Resetting State</a> · <a href="https://zustand.docs.pmnd.rs/learn/guides/prevent-rerenders-with-use-shallow">useShallow</a>.</p></section><section class="section"><h2 id="kb-dokumentacja-referencyjna">Dokumentacja referencyjna</h2><p><a href="https://react.dev/learn/render-and-commit">render-and-commit</a></p><p><a href="https://react.dev/learn/state-as-a-snapshot">state-as-a-snapshot</a></p><p><a href="https://react.dev/learn/synchronizing-with-effects">synchronizing-with-effects</a></p><p><a href="https://react.dev/reference/react/useSyncExternalStore">useSyncExternalStore</a></p><p><a href="https://tanstack.com/query/latest/docs/framework/react/guides/important-defaults">important-defaults</a></p></section><section class="section"><h2 id="kb-powiazany-deep-dive-next-js">Powiązany deep dive: Next.js</h2><p><a href="nextjs.html">Next.js — App Router, cache i architektura produkcyjna</a> · <a href="nextjs.html#freshness">Aktualizacja danych po SSR</a> · <a href="nextjs.html#realtime">WebSocket, SSE i snapshot/replay</a>.</p></section><footer><a href="index.html">Wszystkie rozdziały</a></footer></main></div><dialog class="kb-search-dialog" id="kb-search" aria-labelledby="kb-search-title"><div class="kb-search-header"><h2 id="kb-search-title">Szukaj w bazie wiedzy</h2><form method="dialog"><button type="submit" class="kb-icon-button" aria-label="Zamknij wyszukiwarkę">✕</button></form></div><div class="kb-search-fields"><label for="kb-query">Słowo kluczowe lub fraza</label><input id="kb-query" type="search" placeholder="np. useLayoutEffect, Redis, IAM..." maxlength="160" autocomplete="off" spellcheck="false"><label for="kb-category">Sekcja</label><select id="kb-category"><option value="">Wszystkie sekcje</option><option value="Cloud">Cloud</option><option value="Backend">Backend</option><option value="Frontend">Frontend</option><option value="General">General</option></select></div><p id="kb-search-status" class="kb-search-status" role="status" aria-live="polite">Wpisz co najmniej 2 znaki.</p><ol id="kb-results" class="kb-results" aria-label="Wyniki wyszukiwania"></ol></dialog></body></html>
