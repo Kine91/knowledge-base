@@ -1,4 +1,4 @@
-<!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Unit, integration, contract, e2e i testy odporności"><title>Testowanie — strategia jakości i failure modes · Senior Engineering KB</title><link rel="stylesheet" href="styles.css"><meta name="kb-category" content="General"><script src="site.js" defer></script></head><body><header class="kb-mobile-bar" aria-label="Nawigacja mobilna"><button type="button" class="kb-icon-button" id="kb-menu-toggle" aria-label="Otwórz menu rozdziałów" aria-expanded="false" aria-controls="kb-sidebar"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>Menu</span></button><a class="kb-mobile-brand" href="index.html">Engineering KB</a><button type="button" class="kb-icon-button kb-search-trigger" aria-label="Szukaj w bazie wiedzy"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg></button></header><div class="layout"><aside class="sidebar" id="kb-sidebar"><strong>Senior Engineering KB</strong><button type="button" class="kb-search-trigger kb-search-sidebar"><span>Szukaj w bazie</span><kbd>Ctrl / ⌘ K</kbd></button><nav aria-label="Rozdziały"><a href="index.html">⌂ Spis treści</a><section class="kb-nav-group kb-group-cloud" aria-label="Cloud"><h2>Cloud <span>7</span></h2><a href="aws.html">AWS — architektura</a><a href="lambda.html">Lambda</a><a href="api-gateway.html">API Gateway</a><a href="compute.html">ECS / Fargate / EC2</a><a href="messaging.html">SQS / SNS / EventBridge</a><a href="s3.html">S3</a><a href="aws-security.html">IAM / VPC / RDS</a></section><section class="kb-nav-group kb-group-backend" aria-label="Backend"><h2>Backend <span>9</span></h2><a href="node-typescript.html">Node.js / runtime</a><a href="backend-api.html">Backend API</a><a href="postgres.html">PostgreSQL</a><a href="postgres-performance.html">PostgreSQL performance &amp; design</a><a href="database-indexes.html">Database indexes</a><a href="concurrency.html">Concurrency control</a><a href="nosql.html">NoSQL / MongoDB / DocumentDB</a><a href="data-messaging.html">DynamoDB / Redis / Kafka</a><a href="sap.html">SAP integration</a></section><section class="kb-nav-group kb-group-frontend" aria-label="Frontend"><h2>Frontend <span>2</span></h2><a href="react.html">React / frontend</a><a href="nextjs.html">Next.js / App Router</a></section><section class="kb-nav-group kb-group-general" aria-label="General"><h2>General <span>6</span></h2><a href="architecture.html">Mikroserwisy / system design</a><a href="patterns.html">Clean Code / Design Patterns</a><a href="typescript.html">TypeScript</a><a href="testing.html" aria-current="page">Testowanie</a><a href="operations.html">Observability / SRE</a><a href="interview.html">Case study: system zamówień</a></section></nav></aside><main><div class="eyebrow">Engineering / Deep dive</div><h1>Testowanie — strategia jakości i failure modes</h1><p class="lead">Unit, integration, contract, E2E, concurrency, load, chaos i CI</p><div class="toplinks"><a href="#s1">1. Strategia oparta na ryzyku</a><a href="#s2">2. Integration: PostgreSQL, queues i isolation</a><a href="#s3">3. Kontrakty i ewolucja</a><a href="#s4">4. Failure injection i concurrency</a><a href="#s5">5. Load testing i capacity</a><a href="#s6">6. Frontend, accessibility i test isolation</a><a href="#s7">7. CI/CD, flaky tests i release quality</a><a href="#practice">Praktyka</a></div><section class="section" id="s1"><h2 id="kb-1-strategia-oparta-na-ryzyku">1. Strategia oparta na ryzyku</h2><div>Unit tests chronią czyste reguły domenowe; integration testuje adaptery z rzeczywistą DB/brokerem, contract weryfikuje zgodność niezależnych deployów, E2E sprawdza krytyczny przepływ. Nie narzucaj procentowego podziału; koszt i ryzyko decydują. Coverage statement/branch ujawnia nieuruchomione ścieżki, nie correctness; mutation testing wykrywa słabe asercje (np. zmiana &gt; na &gt;= nie powoduje fail). Testuj observable outcome, nie prywatną strukturę metod. Fake clock, seeded random, dependency injection i deterministic IDs ułatwiają kontrolę. Nie mockuj całego use case tylko po to by sprawdzić że mock został wywołany.</div></section><section class="section" id="s2"><h2 id="kb-2-integration-postgresql-queues-i-isolation">2. Integration: PostgreSQL, queues i isolation</h2><div>Testcontainers z prawdziwą wersją DB, migracje od zera i upgrade, separate schema/database per worker lub reset fixture. Rollback testu działa tylko jeśli kod używa tej samej transakcji; background worker może mieć osobne connection. Test real constraint/lock/SQL i race z dwoma niezależnymi clients; SQLite nie zastępuje PG semantics. Emulator AWS przyspiesza testy, ale nie potwierdza IAM, VPC, service quotas, event source mapping czy exact retry behavior. Wykonuj wybrane testy na izolowanym koncie AWS; tag/TTL cleanup i budżet. Dla async testu czekaj na warunek z deadline, nie fixed sleep. Idempotency test: to samo eventId dwukrotnie, nawet równolegle, jeden trwały efekt.</div></section><section class="section" id="s3"><h2 id="kb-3-kontrakty-i-ewolucja">3. Kontrakty i ewolucja</h2><div>Consumer-driven contract (np. Pact) opisuje interakcje potrzebne konsumentowi; provider verification uruchamiaj w CI i publikuj wersję. OpenAPI schema diff wykrywa structural breaking changes, ale nie semantyczne np. zmiana waluty. JSON Schema event envelope i test tolerant reader: nowe optional fields, brak starych optional fields, nieznane enum; nie ignoruj required invariants. Weryfikuj zarówno stary consumer + nowy producer, jak i nowy consumer + stary producer w rolling deployment. Dla SAP fixtures uzgodnione z providerem, realny sandbox na najważniejsze operacje.</div></section><section class="section" id="s4"><h2 id="kb-4-failure-injection-i-concurrency">4. Failure injection i concurrency</h2><div>Scenariusze: crash po COMMIT przed ack, timeout po side effect, partial batch failure, duplicate/out-of-order event, expired visibility, DB failover, 429 downstream, credential rotation, shutdown w trakcie joba. Dla każdego zdefiniuj invariant: brak podwójnego księgowania, inventory nieujemne, trwały accepted job nie znika, status osiąga terminal/review. Deterministyczna bariera w testach race: dwa requesty odczytują stan, następnie zwolnij oba do write; nie licz na przypadkowy timing. Weryfikuj pełny efekt w DB i liczbę zewnętrznych działań. Chaos w środowisku testowym/izolowanym, z guardrails, stop condition i planem odzyskania; nie wprowadzaj awarii w produkcji bez zgody.</div></section><section class="section" id="s5"><h2 id="kb-5-load-testing-i-capacity">5. Load testing i capacity</h2><div>Closed model (stała liczba VU) może zmniejszać offered load gdy system zwalnia, ukrywając overload/coordinated omission; open arrival rate testuje wymagany RPS. Definiuj traffic mix, realistic data cardinality, ramp, steady, spike i soak. Mierz accepted RPS vs completed throughput, p50/p95/p99, errors/timeout, event loop delay, pool wait, DB locks, CPU/IO, queue age. Przykład kryteriów (do ustalenia): 5000 RPS przez 10 min, p95 poniżej 250 ms, error rate poniżej 0.1%, queue lag nie rośnie stale; dla async osobno completion SLO. Generator musi mieć capacity; unikaj jednego klienta jako bottleneck. Test cold vs warm, rolling deployment i recovery po burst. Benchmark na realistycznych indeksach/rozmiarze danych, nie pustej DB.</div></section><section class="section" id="s6"><h2 id="kb-6-frontend-accessibility-i-test-isolation">6. Frontend, accessibility i test isolation</h2><div>React Testing Library sprawdza zachowanie przez role/label, user-event modeluje interakcje; nie assertuj liczby renderów jako głównego kontraktu. MSW symuluje HTTP na granicy sieci, testuj loading/empty/error/retry, stale response, optimistic rollback i auth refresh. Playwright/Cypress: krytyczne ścieżki z izolowanymi kontami i seed data; locators semantyczne i auto-wait, bez arbitrary sleep. Test a11y axe + manual keyboard/focus/screen reader; automatyczne narzędzie nie wykryje wszystkich problemów. Visual regression dla stabilnych komponentów z deterministycznymi fontami/viewport, osobno responsive layout. Nie polegaj wyłącznie na snapshots.</div></section><section class="section" id="s7"><h2 id="kb-7-ci-cd-flaky-tests-i-release-quality">7. CI/CD, flaky tests i release quality</h2><div>Pipeline: lint/typecheck/unit → integration/contract → build immutable artifact → scan → deploy staging/smoke → canary/production. Parallelize po niezależnych shardach, cache lockfile dependencies, nie cache'uj wyników z niejawnie zmiennym środowiskiem. Flaky test to defekt: zachowaj seed, trace, logs, network; retry w CI może być diagnostyką, nie maskowaniem. Quarantine z właścicielem i deadline; krytyczna ścieżka musi mieć stabilny gate. Migracje testuj backward compatible; po canary oceniaj error budget i business KPI, automatyczny rollback jeśli bezpieczny. Test backup restore i RTO/RPO jest częścią strategii, nie sam unit test. <a href="architecture.html">SLO</a>.</div></section><section class="section" id="practice"><h2 id="kb-praktyka-test-wspolbieznosci-i-recovery">Praktyka: test współbieżności i recovery</h2><p>Fragment testu integracyjnego Vitest/Jest; helpery wykonują realny SQL na osobnych połączeniach.</p><pre><code>it("rezerwuje ostatnią sztukę tylko raz", async () =&gt; {
+<!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Unit, integration, contract, e2e i testy odporności"><title>Testowanie — strategia jakości i failure modes · Senior Engineering KB</title><link rel="stylesheet" href="styles.css"><meta name="kb-category" content="General"><script src="site.js" defer></script></head><body><header class="kb-mobile-bar" aria-label="Nawigacja mobilna"><button type="button" class="kb-icon-button" id="kb-menu-toggle" aria-label="Otwórz menu rozdziałów" aria-expanded="false" aria-controls="kb-sidebar"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>Menu</span></button><a class="kb-mobile-brand" href="index.html">Engineering KB</a><button type="button" class="kb-icon-button kb-search-trigger" aria-label="Szukaj w bazie wiedzy"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg></button></header><div class="layout"><aside class="sidebar" id="kb-sidebar"><strong>Senior Engineering KB</strong><button type="button" class="kb-search-trigger kb-search-sidebar"><span>Szukaj w bazie</span><kbd>Ctrl / ⌘ K</kbd></button><nav aria-label="Rozdziały"><a href="index.html">⌂ Spis treści</a><section class="kb-nav-group kb-group-cloud" aria-label="Cloud"><h2>Cloud <span>7</span></h2><a href="aws.html">AWS — architektura</a><a href="lambda.html">Lambda</a><a href="api-gateway.html">API Gateway</a><a href="compute.html">ECS / Fargate / EC2</a><a href="messaging.html">SQS / SNS / EventBridge</a><a href="s3.html">S3</a><a href="aws-security.html">IAM / VPC / RDS</a></section><section class="kb-nav-group kb-group-backend" aria-label="Backend"><h2>Backend <span>9</span></h2><a href="node-typescript.html">Node.js / runtime</a><a href="backend-api.html">Backend API</a><a href="postgres.html">PostgreSQL</a><a href="postgres-performance.html">PostgreSQL performance &amp; design</a><a href="database-indexes.html">Database indexes</a><a href="concurrency.html">Concurrency control</a><a href="nosql.html">NoSQL / MongoDB / DocumentDB</a><a href="data-messaging.html">DynamoDB / Redis / Kafka</a><a href="sap.html">SAP integration</a></section><section class="kb-nav-group kb-group-frontend" aria-label="Frontend"><h2>Frontend <span>2</span></h2><a href="react.html">React / frontend</a><a href="nextjs.html">Next.js / App Router</a></section><section class="kb-nav-group kb-group-general" aria-label="General"><h2>General <span>6</span></h2><a href="architecture.html">Mikroserwisy / system design</a><a href="patterns.html">Clean Code / Design Patterns</a><a href="typescript.html">TypeScript</a><a href="testing.html" aria-current="page">Testowanie</a><a href="operations.html">Observability / SRE</a><a href="interview.html">Case study: system zamówień</a></section></nav></aside><main><div class="eyebrow">Engineering / Deep dive</div><h1>Testowanie — strategia jakości i failure modes</h1><p class="lead">Unit, integration, contract, E2E, concurrency, load, chaos i CI</p><div class="toplinks"><a href="#s1">1. Strategia oparta na ryzyku</a><a href="#s2">2. Integration: PostgreSQL, queues i isolation</a><a href="#s3">3. Kontrakty i ewolucja</a><a href="#s4">4. Failure injection i concurrency</a><a href="#s5">5. Load testing i capacity</a><a href="#s6">6. Frontend, accessibility i test isolation</a><a href="#s7">7. CI/CD, flaky tests i release quality</a><a href="#practice">Praktyka</a><a href="#advanced-testing">Zaawansowane testowanie</a></div><section class="section" id="s1"><h2 id="kb-1-strategia-oparta-na-ryzyku">1. Strategia oparta na ryzyku</h2><div>Unit tests chronią czyste reguły domenowe; integration testuje adaptery z rzeczywistą DB/brokerem, contract weryfikuje zgodność niezależnych deployów, E2E sprawdza krytyczny przepływ. Nie narzucaj procentowego podziału; koszt i ryzyko decydują. Coverage statement/branch ujawnia nieuruchomione ścieżki, nie correctness; mutation testing wykrywa słabe asercje (np. zmiana &gt; na &gt;= nie powoduje fail). Testuj observable outcome, nie prywatną strukturę metod. Fake clock, seeded random, dependency injection i deterministic IDs ułatwiają kontrolę. Nie mockuj całego use case tylko po to by sprawdzić że mock został wywołany.</div></section><section class="section" id="s2"><h2 id="kb-2-integration-postgresql-queues-i-isolation">2. Integration: PostgreSQL, queues i isolation</h2><div>Testcontainers z prawdziwą wersją DB, migracje od zera i upgrade, separate schema/database per worker lub reset fixture. Rollback testu działa tylko jeśli kod używa tej samej transakcji; background worker może mieć osobne connection. Test real constraint/lock/SQL i race z dwoma niezależnymi clients; SQLite nie zastępuje PG semantics. Emulator AWS przyspiesza testy, ale nie potwierdza IAM, VPC, service quotas, event source mapping czy exact retry behavior. Wykonuj wybrane testy na izolowanym koncie AWS; tag/TTL cleanup i budżet. Dla async testu czekaj na warunek z deadline, nie fixed sleep. Idempotency test: to samo eventId dwukrotnie, nawet równolegle, jeden trwały efekt.</div></section><section class="section" id="s3"><h2 id="kb-3-kontrakty-i-ewolucja">3. Kontrakty i ewolucja</h2><div>Consumer-driven contract (np. Pact) opisuje interakcje potrzebne konsumentowi; provider verification uruchamiaj w CI i publikuj wersję. OpenAPI schema diff wykrywa structural breaking changes, ale nie semantyczne np. zmiana waluty. JSON Schema event envelope i test tolerant reader: nowe optional fields, brak starych optional fields, nieznane enum; nie ignoruj required invariants. Weryfikuj zarówno stary consumer + nowy producer, jak i nowy consumer + stary producer w rolling deployment. Dla SAP fixtures uzgodnione z providerem, realny sandbox na najważniejsze operacje.</div></section><section class="section" id="s4"><h2 id="kb-4-failure-injection-i-concurrency">4. Failure injection i concurrency</h2><div>Scenariusze: crash po COMMIT przed ack, timeout po side effect, partial batch failure, duplicate/out-of-order event, expired visibility, DB failover, 429 downstream, credential rotation, shutdown w trakcie joba. Dla każdego zdefiniuj invariant: brak podwójnego księgowania, inventory nieujemne, trwały accepted job nie znika, status osiąga terminal/review. Deterministyczna bariera w testach race: dwa requesty odczytują stan, następnie zwolnij oba do write; nie licz na przypadkowy timing. Weryfikuj pełny efekt w DB i liczbę zewnętrznych działań. Chaos w środowisku testowym/izolowanym, z guardrails, stop condition i planem odzyskania; nie wprowadzaj awarii w produkcji bez zgody.</div></section><section class="section" id="s5"><h2 id="kb-5-load-testing-i-capacity">5. Load testing i capacity</h2><div>Closed model (stała liczba VU) może zmniejszać offered load gdy system zwalnia, ukrywając overload/coordinated omission; open arrival rate testuje wymagany RPS. Definiuj traffic mix, realistic data cardinality, ramp, steady, spike i soak. Mierz accepted RPS vs completed throughput, p50/p95/p99, errors/timeout, event loop delay, pool wait, DB locks, CPU/IO, queue age. Przykład kryteriów (do ustalenia): 5000 RPS przez 10 min, p95 poniżej 250 ms, error rate poniżej 0.1%, queue lag nie rośnie stale; dla async osobno completion SLO. Generator musi mieć capacity; unikaj jednego klienta jako bottleneck. Test cold vs warm, rolling deployment i recovery po burst. Benchmark na realistycznych indeksach/rozmiarze danych, nie pustej DB.</div></section><section class="section" id="s6"><h2 id="kb-6-frontend-accessibility-i-test-isolation">6. Frontend, accessibility i test isolation</h2><div>React Testing Library sprawdza zachowanie przez role/label, user-event modeluje interakcje; nie assertuj liczby renderów jako głównego kontraktu. MSW symuluje HTTP na granicy sieci, testuj loading/empty/error/retry, stale response, optimistic rollback i auth refresh. Playwright/Cypress: krytyczne ścieżki z izolowanymi kontami i seed data; locators semantyczne i auto-wait, bez arbitrary sleep. Test a11y axe + manual keyboard/focus/screen reader; automatyczne narzędzie nie wykryje wszystkich problemów. Visual regression dla stabilnych komponentów z deterministycznymi fontami/viewport, osobno responsive layout. Nie polegaj wyłącznie na snapshots.</div></section><section class="section" id="s7"><h2 id="kb-7-ci-cd-flaky-tests-i-release-quality">7. CI/CD, flaky tests i release quality</h2><div>Pipeline: lint/typecheck/unit → integration/contract → build immutable artifact → scan → deploy staging/smoke → canary/production. Parallelize po niezależnych shardach, cache lockfile dependencies, nie cache'uj wyników z niejawnie zmiennym środowiskiem. Flaky test to defekt: zachowaj seed, trace, logs, network; retry w CI może być diagnostyką, nie maskowaniem. Quarantine z właścicielem i deadline; krytyczna ścieżka musi mieć stabilny gate. Migracje testuj backward compatible; po canary oceniaj error budget i business KPI, automatyczny rollback jeśli bezpieczny. Test backup restore i RTO/RPO jest częścią strategii, nie sam unit test. <a href="architecture.html">SLO</a>.</div></section><section class="section" id="practice"><h2 id="kb-praktyka-test-wspolbieznosci-i-recovery">Praktyka: test współbieżności i recovery</h2><p>Fragment testu integracyjnego Vitest/Jest; helpery wykonują realny SQL na osobnych połączeniach.</p><pre><code>it("rezerwuje ostatnią sztukę tylko raz", async () =&gt; {
   await seedInventory("SKU", 1);
   const results = await Promise.allSettled([
     reserveWithSeparateClient("SKU", 1),
@@ -7,4 +7,328 @@
   expect(results.filter(x =&gt; x.status === "fulfilled"))
     .toHaveLength(1);
   expect(await available("SKU")).toBe(0);
-});</code></pre><p>Założenie: reserveWithSeparateClient rzuca domain conflict, jeśli UPDATE zwróci zero wierszy. Dodaj kontrolowaną barierę, gdy chcesz odtworzyć konkretny race read-check-write. Test outbox: commit order+event, crash publishera po send, ponownie publish, przetwórz oba eventy i sprawdź jeden business effect. Używaj migracji produkcyjnych i osobnych połączeń. Przykład to fragment, nie kompletny projekt testowy.</p></section><section class="section"><h2 id="kb-dokumentacja-referencyjna">Dokumentacja referencyjna</h2><p><a href="https://node.testcontainers.org/">https://node.testcontainers.org/</a></p><p><a href="https://docs.pact.io/">https://docs.pact.io/</a></p><p><a href="https://grafana.com/docs/k6/latest/using-k6/scenarios/concepts/open-vs-closed/">https://grafana.com/docs/k6/latest/using-k6/scenarios/concepts/open-vs-closed/</a></p><p><a href="https://testing-library.com/docs/guiding-principles/">https://testing-library.com/docs/guiding-principles/</a></p><p><a href="https://playwright.dev/docs/best-practices">best-practices</a></p></section><section class="section"><h2 id="kb-powiazany-deep-dive">Powiązany deep dive</h2><p><a href="concurrency.html">Concurrency control — rezerwacje miejsc pod dużym obciążeniem</a>: PostgreSQL, MySQL, DynamoDB, atomic writes, CAS, locki, kolejki, preallocated inventory i TTL.</p></section><section class="section"><h2 id="kb-powiazany-deep-dive-postgresql-performance">Powiązany deep dive: PostgreSQL performance</h2><p><a href="postgres-performance.html">Monitoring, query optimization i database design</a>: pg_stat_statements, wait events, EXPLAIN, statystyki, SQL/ORM, modelowanie danych, tuning, partycjonowanie i migracje.</p></section><footer><a href="index.html">Wszystkie rozdziały</a></footer></main></div><dialog class="kb-search-dialog" id="kb-search" aria-labelledby="kb-search-title"><div class="kb-search-header"><h2 id="kb-search-title">Szukaj w bazie wiedzy</h2><form method="dialog"><button type="submit" class="kb-icon-button" aria-label="Zamknij wyszukiwarkę">✕</button></form></div><div class="kb-search-fields"><label for="kb-query">Słowo kluczowe lub fraza</label><input id="kb-query" type="search" placeholder="np. useLayoutEffect, Redis, IAM..." maxlength="160" autocomplete="off" spellcheck="false"><label for="kb-category">Sekcja</label><select id="kb-category"><option value="">Wszystkie sekcje</option><option value="Cloud">Cloud</option><option value="Backend">Backend</option><option value="Frontend">Frontend</option><option value="General">General</option></select></div><p id="kb-search-status" class="kb-search-status" role="status" aria-live="polite">Wpisz co najmniej 2 znaki.</p><ol id="kb-results" class="kb-results" aria-label="Wyniki wyszukiwania"></ol></dialog></body></html>
+});</code></pre><p>Założenie: reserveWithSeparateClient rzuca domain conflict, jeśli UPDATE zwróci zero wierszy. Dodaj kontrolowaną barierę, gdy chcesz odtworzyć konkretny race read-check-write. Test outbox: commit order+event, crash publishera po send, ponownie publish, przetwórz oba eventy i sprawdź jeden business effect. Używaj migracji produkcyjnych i osobnych połączeń. Przykład to fragment, nie kompletny projekt testowy.</p></section>
+<section class="section" id="advanced-testing"><h2 id="kb-advanced-testing">Zaawansowane testowanie — teoria, praktyka, dobre praktyki i pułapki</h2>
+<p>Deep dive: Senior/Staff Full-Stack (Node.js, NestJS, PostgreSQL, React). Strategia, testy integracyjne, kontraktowe, współbieżność, odporność i wydajność.</p>
+<h3 id="advanced-testing-1">1. Strategia testów oparta na ryzyku</h3><p>Piramida testów to heurystyka kosztu, czasu i wiarygodności, a nie obowiązkowe proporcje. Unit testuje reguły domenowe; integration sprawdza realne adaptery; contract sprawdza kompatybilność niezależnych usług; E2E obejmuje krytyczny przepływ; performance i resilience sprawdzają własności niefunkcjonalne. Testuj na najniższej warstwie, która potrafi wiarygodnie wykryć dany błąd.</p>
+<ul><li>Walidacja rabatu → unit / property-based.</li><li>Unikalność klucza i transakcja → integration na prawdziwym PostgreSQL.</li><li>Zmiana formatu odpowiedzi inventory → consumer-driven contract.</li><li>Zakup i potwierdzenie płatności → E2E.</li><li>Przeciążenie, zalegające zdarzenia, awaria DB → load / resilience.</li></ul>
+<p>Dobre testy są szybkie w relacji do ryzyka, powtarzalne, izolowane i dają jasną informację diagnostyczną. Nie optymalizuj jedynie pod liczbę testów lub coverage.</p>
+<h3 id="advanced-testing-2">2. Test doubles i unit tests</h3><ul><li>Dummy: przekazywany argument nieużywany przez system.</li><li>Stub: zwraca zaprogramowaną odpowiedź.</li><li>Spy: rejestruje wykonane wywołania.</li><li>Mock: kontrolowany obiekt z oczekiwaniami dotyczącymi interakcji.</li><li>Fake: działająca uproszczona implementacja (np. repozytorium in-memory), niekoniecznie zachowująca semantykę realnej bazy.</li></ul>
+<pre><code>it('charges and completes a pending order', async () =&gt; {
+  const repository = {
+    findById: jest.fn().mockResolvedValue({ id: 'o1', status: 'pending', total: 100 }),
+    markComplete: jest.fn().mockResolvedValue(undefined),
+  };
+  const payment = { charge: jest.fn().mockResolvedValue({ id: 'p1' }) };
+  const service = new OrdersService(repository, payment);
+
+  await service.completeOrder('o1');
+  expect(payment.charge).toHaveBeenCalledWith('o1', 100);
+  expect(repository.markComplete).toHaveBeenCalledWith('o1', 'p1');
+});</code></pre>
+<p>Test zachowania na granicy use case: odmowa dla completed, niepowodzenie płatności nie oznacza completed, poprawne parametry i wynik. Przykład zakłada określony kontrakt OrdersService. Nie sprawdzaj każdej prywatnej metody ani kolejności wywołań, jeśli nie jest częścią kontraktu. Mock nie potwierdzi transakcyjności, izolacji ani wyścigów.</p>
+<h3 id="advanced-testing-3">3. Testcontainers: rzeczywisty PostgreSQL</h3><p>Uruchamiaj wersję bazy zgodną z produkcją, stosuj rzeczywiste migracje; SQLite i in-memory nie weryfikują PostgreSQL MVCC, typów, SQL ani constraintów. Przykład integracyjny (Device i migracje pochodzą z aplikacji):</p>
+<pre><code>import { PostgreSqlContainer } from '@testcontainers/postgresql';
+import { DataSource } from 'typeorm';
+
+let container: Awaited&lt;ReturnType&lt;PostgreSqlContainer['start']&gt;&gt;;
+let db: DataSource;
+
+beforeAll(async () =&gt; {
+  container = await new PostgreSqlContainer('postgres:17').start();
+  db = new DataSource({
+    type: 'postgres',
+    url: container.getConnectionUri(),
+    entities: [Device],
+    migrations: appMigrations,
+    synchronize: false,
+  });
+  await db.initialize();
+  await db.runMigrations();
+}, 60_000);
+
+afterAll(async () =&gt; {
+  try {
+    if (db?.isInitialized) await db.destroy();
+  } finally {
+    await container?.stop();
+  }
+});
+
+it('rejects duplicate externalId in the same tenant', async () =&gt; {
+  const devices = db.getRepository(Device);
+  await devices.insert({ tenantId: 't1', externalId: 'd1' });
+  await expect(devices.insert({ tenantId: 't1', externalId: 'd1' }))
+    .rejects.toMatchObject({ driverError: { code: '23505' } });
+  await devices.insert({ tenantId: 't2', externalId: 'd1' });
+});</code></pre>
+<p>Wymaga migracji UNIQUE(tenant_id, external_id) i fixture zgodnych z modelem. Testuj zarówno migracje na pustej bazie, jak i upgrade danych. Kontener per test daje izolację kosztem czasu; per suite/worker daje lepszy throughput. Unikalna baza lub schema per worker, reset danych po testach. TRUNCATE tylko w izolowanej bazie; rollback działa tylko gdy cała testowana operacja korzysta z tej samej transakcji/managera. Oddzielny worker nie zobaczy niezacommitowanych fixture. Przypnij obraz (najlepiej konkretny tag/digest), zapewnij Docker w CI, readiness, limity i cleanup również przy błędzie.</p>
+<h3 id="advanced-testing-4">4. NestJS integration / API E2E</h3><pre><code>const module = await Test.createTestingModule({
+  imports: [
+    TypeOrmModule.forRoot({
+      ...testDbOptions, synchronize: false,
+    }),
+    OrdersModule,
+  ],
+})
+  .overrideProvider(PAYMENT_CLIENT)
+  .useValue(paymentStub)
+  .compile();
+const app = module.createNestApplication();
+configureApp(app); // wspólne globalne pipes, guards, filters, prefix
+await app.init();
+
+try {
+  const res = await request(app.getHttpServer())
+    .post('/orders')
+    .set('Authorization', 'Bearer ' + testToken)
+    .send({ productId: 'p1', quantity: 1 })
+    .expect(201);
+
+  expect(await db.getRepository(Order).findOneBy({ id: res.body.id }))
+    .toMatchObject({ tenantId: 't1', quantity: 1 });
+} finally {
+  await app.close();
+}</code></pre>
+<p>Testuj realną konfigurację bootstrap (ValidationPipe, serialization, exception filters, route prefix), błędne payloady, 401/403, tenant isolation, wynik HTTP i trwały efekt w bazie. Mockuj zewnętrzne płatności gdy nie są przedmiotem testu, ale nie całą warstwę domenową. Zamknij aplikację, połączenia i timery. Używaj testowego tokenu z prawidłowej ścieżki auth.</p>
+<h3 id="advanced-testing-5">5. Consumer-driven contract testing (Pact)</h3><p>Konsument zapisuje minimalne interakcje, których faktycznie potrzebuje. Provider verification uruchamia je przeciwko rzeczywistej implementacji providera z kontrolowanym stanem danych. Broker przechowuje kontrakty, wersje i wyniki; can-i-deploy bramkuje kompatybilność wersji.</p>
+<pre><code>const pact = new PactV3({ consumer: 'Orders', provider: 'Inventory' });
+pact
+  .given('product p1 exists')
+  .uponReceiving('get product availability')
+  .withRequest({ method: 'GET', path: '/inventory/p1' })
+  .willRespondWith({
+    status: 200,
+    headers: { 'Content-Type': 'application/json' },
+    body: { availableQuantity: MatchersV3.integer(10) },
+  });
+await pact.executeTest(async server =&gt; {
+  const client = new InventoryClient(server.url);
+  expect(await client.getAvailability('p1')).toBe(10);
+});</code></pre>
+<pre><code>await new Verifier({
+  provider: 'Inventory',
+  providerBaseUrl: inventoryTestUrl,
+  pactUrls: [contractPath],
+  stateHandlers: {
+    'product p1 exists': async () =&gt; seedProduct('p1', 10),
+  },
+}).verifyProvider();</code></pre>
+<p>OpenAPI: deklarowany interfejs. Pact: realne oczekiwania konkretnego konsumenta, zweryfikowane przez providera. E2E: współdziałanie wdrożonych komponentów i infrastruktury. Używaj matcherów typów, nie wymagaj przypadkowych identycznych wartości, testuj realny kod klienta; publikuj i weryfikuj wersje. Kontrakty zdarzeń nie zastępują testów kolejki, retry/ACK i infrastruktury.</p>
+<h3 id="advanced-testing-6">6. Property-based i model-based testing</h3><pre><code>import fc from 'fast-check';
+
+it('sorts without losing elements', () =&gt; {
+  fc.assert(fc.property(fc.array(fc.integer()), xs =&gt; {
+    const actual = customSort([...xs]);
+    expect(actual).toEqual([...xs].sort((a, b) =&gt; a - b));
+  }));
+});</code></pre>
+<p>Próba samej długości i uporządkowania nie wystarczy: funkcja zwracająca same zera mogłaby je spełnić. Porównaj multiset lub niezależny oracle. fast-check generuje przypadki, a shrinking redukuje kontrprzykład, np. do [0, -1]. Zachowuj seed i path do odtworzenia.</p>
+<pre><code>fc.assert(fc.property(
+  fc.integer({ min: 1, max: 1000 }),
+  fc.array(fc.integer({ min: 1, max: 100 })),
+  (initial, quantities) =&gt; {
+    const inventory = new Inventory(initial);
+    for (const qty of quantities) {
+      inventory.tryReserve(qty);
+      expect(inventory.available + inventory.reserved).toBe(initial);
+      expect(inventory.available).toBeGreaterThanOrEqual(0);
+    }
+  }
+));</code></pre>
+<p>Model-based: generuj sekwencje komend reserve/release/cancel, utrzymuj niezależny uproszczony model, porównuj stan i wyniki (fc.modelRun / asyncModelRun). Nie duplikuj błędnej implementacji w oracle. Losowe testy nie stanowią dowodu matematycznego; dodawaj skrajne przypadki i zachowuj kontrprzykłady.</p>
+<h3 id="advanced-testing-7">7. Concurrency: test rzeczywistych wyścigów</h3><pre><code>// fixture: stock = 1, dwa różne requestId
+const results = await Promise.allSettled([
+  inventory.reserve('p1', 1, 'r1'),
+  inventory.reserve('p1', 1, 'r2'),
+]);
+expect(results.filter(r =&gt; r.status === 'fulfilled')).toHaveLength(1);
+const rejected = results.filter(r =&gt; r.status === 'rejected');
+expect(rejected).toHaveLength(1);
+expect(rejected[0]).toMatchObject({ reason: { code: 'OUT_OF_STOCK' } });
+expect(await stockOf('p1')).toBe(0);
+expect(await reservationCount('p1')).toBe(1);</code></pre>
+<p>Promise.allSettled czeka na wszystkie wyniki; Promise.all odrzuca wcześniej, ale nie anuluje pozostałych operacji. Sam start równoległy nie gwarantuje konkretnego przeplotu. Pool z max:1 ukryje race. Używaj barier i dwóch niezależnych sessions z produkcyjną izolacją.</p>
+<pre><code>// Przykład kontrolowanego lost update w READ COMMITTED; stock początkowo 10.
+const a = await pool.connect();
+let b;
+try {
+  b = await pool.connect();
+  await a.query('BEGIN ISOLATION LEVEL READ COMMITTED');
+  await b.query('BEGIN ISOLATION LEVEL READ COMMITTED');
+  await a.query("SET LOCAL statement_timeout = '2s'");
+  await b.query("SET LOCAL statement_timeout = '2s'");
+  const sql = 'SELECT stock FROM inventory WHERE id = $1';
+  const av = (await a.query(sql, ['p1'])).rows[0].stock;
+  const bv = (await b.query(sql, ['p1'])).rows[0].stock;
+  await a.query('UPDATE inventory SET stock=$1 WHERE id=$2', [av-3, 'p1']);
+  await a.query('COMMIT');
+  await b.query('UPDATE inventory SET stock=$1 WHERE id=$2', [bv-4, 'p1']);
+  await b.query('COMMIT');
+  expect(await stockOf('p1', a)).toBe(6); // błędny stan: powinno zostać 3
+} finally {
+  await Promise.allSettled([a.query('ROLLBACK'), ...(b ? [b.query('ROLLBACK')] : [])]);
+  a.release();
+  b?.release();
+}</code></pre>
+<pre><code>UPDATE inventory
+SET stock = stock - $1
+WHERE id = $2 AND stock &gt;= $1
+RETURNING stock;</code></pre>
+<p>Test naprawy: po dwóch zatwierdzonych dekrementach oczekuj stock=3. 0 rows oznacza brak rekordu lub niewystarczający zapas. Sprawdź optimistic CAS ze starą wersją, rollback, retry całej transakcji po serialization failure, deadlock, SKIP LOCKED, unikalny idempotency key. Ustal timeout pozyskania połączenia i statement/lock timeout dla fixture; po błędzie wycofaj transakcje, release klientów.</p>
+<h3 id="advanced-testing-8">8. Event-driven: duplikaty, kolejność i redelivery</h3><pre><code>const event = { id: 'evt-1', type: 'PaymentCompleted', orderId: 'o1' };
+await Promise.all([consumer.handle(event), consumer.handle(event)]);
+expect(await orderStatus('o1')).toBe('completed');
+expect(await auditCount(event.id)).toBe(1);</code></pre>
+<p>Deduplikacja i zmiana stanu muszą być trwałe i atomowe; unikalny processed_event_id z zapisem efektu w jednej transakcji. Outbox crash po publikacji/ACK, lecz przed markPublished, powoduje możliwość ponownej publikacji. Testuj crash przed commit i po commit przed ACK, wersja 5 przed 4, luki w sekwencji, retry/DLQ, poison messages, odnowienie lease, niedostępność brokera i backpressure.</p>
+<pre><code>async function eventually(predicate, timeoutMs = 5000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() &lt; deadline) {
+    if (await predicate()) return;
+    await new Promise(resolve =&gt; setTimeout(resolve, 50));
+  }
+  throw new Error('Condition not met before deadline');
+}
+await eventually(async () =&gt; (await orderStatus('o1')) === 'completed');</code></pre>
+<p>Zamiast stałego sleep stosuj bounded polling; operacje wewnętrzne też muszą mieć deadline/timeout, aby nie zawiesić całego testu. Polling nie powinien powtarzać mutacji bez idempotency.</p>
+<h3 id="advanced-testing-9">9. Fault injection i chaos engineering</h3><pre><code>upstream.fetch
+  .mockRejectedValueOnce(Object.assign(new Error('reset'), {code:'ECONNRESET'}))
+  .mockRejectedValueOnce(Object.assign(new Error('reset'), {code:'ECONNRESET'}))
+  .mockResolvedValueOnce({ ok: true });
+expect(await service.fetchWithRetry()).toEqual({ ok: true });
+expect(upstream.fetch).toHaveBeenCalledTimes(3);</code></pre>
+<p>Unit: retry dla przejściowego błędu, brak retry dla permanentnego, limit prób, deadline, jitter, cancellation, idempotency. Integration: Toxiproxy wprowadza latency, timeout / reset między usługą a prawdziwą bazą lub brokerem; sprawdź odzyskanie poola i brak wycieku połączeń. Sam stub nie testuje recovery drivera.</p>
+<p>Fault injection wprowadza określony błąd; chaos engineering testuje hipotezę o odporności systemu z mierzalnym steady state. Przykład: Redis niedostępny 30 s, obserwujemy p95, error rate, RPS, obciążenie DB, powrót do normy. Najpierw izolowane środowisko; na produkcji tylko jawna autoryzacja, ograniczony blast radius, warunki przerwania i plan rollback.</p>
+<h3 id="advanced-testing-10">10. Performance testing: modele obciążenia i k6</h3><ul><li>Smoke: minimalne obciążenie, walidacja skryptu.</li><li>Load: spodziewana wielkość i rozkład ruchu.</li><li>Stress/breakpoint: przeciążenie i granica capacity.</li><li>Spike: gwałtowny wzrost/spadek.</li><li>Soak: trwały ruch, wycieki, degradacja.</li></ul>
+<p>Closed model: stała liczba VU, wolniejszy system zmniejsza throughput. RPS ≈ VU / średni czas iteracji w sekundach (bez think time). Open model: zadane tempo rozpoczęcia iteracji; Little's Law L = λW dla stabilnego systemu. W przykładzie 1 request na iterację; w innych scenariuszach RPS nie jest równe liczbie iteracji/s.</p>
+<pre><code>import http from 'k6/http';
+import { check } from 'k6';
+
+export const options = {
+  scenarios: {
+    orders: {
+      executor: 'ramping-arrival-rate',
+      startRate: 100, timeUnit: '1s',
+      preAllocatedVUs: 300, maxVUs: 1000,
+      stages: [
+        { target: 200, duration: '2m' },
+        { target: 500, duration: '3m' },
+        { target: 1000, duration: '3m' },
+        { target: 0, duration: '1m' },
+      ],
+    },
+  },
+  thresholds: {
+    http_req_duration: ['p(95)&lt;300', 'p(99)&lt;700'],
+    http_req_failed: ['rate&lt;0.01'],
+    checks: ['rate&gt;0.99'],
+    dropped_iterations: ['count==0'],
+  },
+};
+export default function () {
+  const res = http.get(__ENV.BASE_URL + '/orders');
+  check(res, { 'status 200': r =&gt; r.status === 200 });
+}</code></pre>
+<p>Przykładowe progi, nie uniwersalne SLA. Check rejestruje wynik, threshold decyduje o statusie testu. Analizuj osiągnięty ruch i dropped iterations, nie tylko latency. Generator również ma ograniczenia CPU, sieci i VU. Testuj tylko autoryzowane środowisko z kontrolą kosztów, danych i limitów.</p>
+<h3 id="advanced-testing-11">11. Interpretacja metryk i diagnoza bottlenecku</h3><p>Przykładowe dane: p50 = 80 ms, p95 = 250 ms, p99 = 1400 ms, średnia = 139 ms, max = 4200 ms. Średnia maskuje problemy ogona. p99 nie jest maksymalnym czasem; nie uśredniaj globalnego p99 z instancji, agreguj rozkłady/histogramy. Przy małej próbie percentyle ogona są niestabilne.</p>
+<ul><li>Node: event-loop delay/utilization, CPU, heap/RSS i GC.</li><li>DB: query plans, wait events, I/O, locks, connection pool active/waiting.</li><li>Redis/broker: latency, hit rate, lag, depth, time do obsługi.</li><li>Downstream: timeout, retry amplification, throttling i saturation.</li><li>Porównanie baseline: jednakowe środowisko, realistyczne dane i mix żądań, warmup/cache, wielokrotne próby.</li></ul>
+<p>HTTP 409 może być oczekiwaną odmową biznesową, nie awarią. Rozdziel SLO systemowe od wyniku domenowego. Koreluj latency z osiągniętym throughput i metrykami zasobów.</p>
+<h3 id="advanced-testing-12">12. Soak testing: WebSocket i wycieki pamięci</h3><p>Przykład hipotetyczny: po rozgrzaniu w 6 h heap oscyluje w zakresie 150–200 MB vs rośnie stopniowo z 150 do 900 MB przy tym samym ruchu. Trend po GC i powtarzalność są istotne; wzrost RSS sam w sobie nie dowodzi wycieku.</p>
+<pre><code>for (let i = 0; i &lt; 1000; i++) {
+  const socket = await connectClient();
+  try {
+    await subscribe(socket, 'device-1');
+    await waitForMessage(socket);
+    await unsubscribe(socket, 'device-1');
+  } finally {
+    await closeClient(socket);
+  }
+}
+await eventually(async () =&gt;
+  activeConnections() === baselineConnections &amp;&amp;
+  activeListeners() === baselineListeners
+);</code></pre>
+<p>Testuj churn, ponowne otwarcie widoku i reconnect; monitoruj liczbę connection/listener/timer/subscription, heap snapshot, retained size i dominatory. Ustal baseline i realistyczny czas cleanup. Zbieraj metryki także po zakończeniu ruchu.</p>
+<h3 id="advanced-testing-13">13. React Testing Library, MSW, React Query</h3><pre><code>const server = setupServer(
+  http.get('/api/devices', () =&gt; HttpResponse.json([{ id:'d1', name:'Pump' }]))
+);
+beforeAll(() =&gt; server.listen({ onUnhandledRequest: 'error' }));
+afterEach(() =&gt; server.resetHandlers());
+afterAll(() =&gt; server.close());
+
+it('shows network error', async () =&gt; {
+  server.use(http.get('/api/devices', () =&gt; HttpResponse.json({}, {status: 500})));
+  render(&lt;DeviceList /&gt;, {wrapper: createTestProviders()});
+  expect(await screen.findByRole('alert')).toHaveTextContent('Nie udało się');
+});</code></pre>
+<pre><code>const user = userEvent.setup();
+render(&lt;DeviceEditor /&gt;);
+await user.type(screen.getByRole('textbox', { name: /name/i }), 'Pump');
+await user.click(screen.getByRole('button', { name: /save/i }));
+expect(await screen.findByText('Saved')).toBeVisible();</code></pre>
+<p>Testuj zachowanie użytkownika i accessible roles, nie hooki i wewnętrzny stan komponentu. MSW przechwytuje rzeczywiste żądania aplikacji na granicy sieci. Twórz QueryClient per test i wyłącz retry dla zwykłych testów błędów; osobno testuj retry. Weryfikuj cleanup subskrypcji na zmianę deviceId i unmount. Strict Mode może wykonać dodatkowy cykl setup/cleanup w development: sprawdź bilans aktywnych połączeń, nie wyłącznie liczbę wywołań useEffect.</p>
+<h3 id="advanced-testing-14">14. Playwright: stabilne E2E</h3><pre><code>test('creates an order', async ({ page, request }) =&gt; {
+  const seed = await request.post('/test-fixtures/products', {
+    data: { name: 'Test product', stock: 5 }
+  });
+  expect(seed.ok()).toBeTruthy();
+  const product = await seed.json();
+  await page.goto('/products/' + product.id);
+  await page.getByRole('button', { name: 'Buy' }).click();
+  await expect(page.getByRole('status')).toContainText('Order confirmed');
+});</code></pre>
+<p>Seed przez autoryzowane test API dostępne tylko w testowym środowisku, unikalne klucze i cleanup. Role/accessible name, locatory, web-first assertions zamiast waitForTimeout. Browser context izoluje cookies/storage, nie dane backendu. Używaj niezależnych tenantów/fixture.</p>
+<pre><code>// playwright.config.ts
+use: {
+  trace: 'on-first-retry',
+  screenshot: 'only-on-failure',
+  video: 'retain-on-failure',
+}</code></pre>
+<p>Przy awarii śledź trace, request/response, logi i correlation ID. Nie wprowadzaj retry wyłącznie po to, aby zielenić pipeline.</p>
+<h3 id="advanced-testing-15">15. Coverage nie jest correctness</h3><pre><code>function canReserve(available, requested) {
+  return requested &lt;= available;
+}
+expect(canReserve(10, 5)).toBe(true);
+expect(canReserve(10, 15)).toBe(false);
+// Dodatkowy boundary test:
+expect(canReserve(10, 10)).toBe(true);</code></pre>
+<p>Statement, line, function i branch coverage wskazują nieuruchomiony kod, nie poprawność asercji. Pierwsze dwa przypadki nie wykrywają zmiany &lt;= na &lt;. Testuj wartości graniczne, brak danych, błędy zależności, inwarianty. Progi coverage ustalaj zgodnie z ryzykiem i review, nie jako jedyne quality gate.</p>
+<h3 id="advanced-testing-16">16. Mutation testing (StrykerJS)</h3><p>Mutator modyfikuje kod, np. &lt;= → &lt;, &lt;= → &gt;=, return true. Mutant killed: test wykrył zmianę, survived: test jej nie wykrył. Timeout może być klasyfikowany jako wykrycie; błędy kompilacji/runtime należy odróżniać od poprawnie zabitych mutantów. Istnieją equivalent mutants, których zachowanie jest nierozróżnialne dla specyfikacji.</p>
+<pre><code>pnpm add -D @stryker-mutator/core @stryker-mutator/jest-runner</code></pre>
+<pre><code>{
+  "testRunner": "jest",
+  "mutate": ["src/domain/**/*.ts", "!src/**/*.spec.ts"],
+  "coverageAnalysis": "perTest"
+}</code></pre>
+<p>Dla canReserve test 10,5 i 10,15 zabija mutanty zawsze true i &gt;=, ale nie &lt;; dodanie 10,10 zabija mutant granicy. Skup mutation testing na logice finansowej, uprawnieniach i regułach domeny. Koszt wykonania może być duży; uruchamiaj w nightly lub na zmienionych krytycznych modułach.</p>
+<h3 id="advanced-testing-17">17. Flaky tests, czas, losowość i mocki</h3><pre><code>interface Clock { now(): Date }
+class FixedClock implements Clock {
+  constructor(private readonly timestamp: string) {}
+  now() { return new Date(this.timestamp); }
+}
+// wstrzyknij new FixedClock('2026-01-01T00:00:00Z') zamiast Date.now()
+</code></pre>
+<p>Wstrzyknij clock, random i ID generator tam, gdzie deterministyczność ma znaczenie. Fake timers ogranicz do testowanego czasu; nie blokuj realnego I/O, przywracaj real timers w cleanup. Jest clearAllMocks czyści historię, resetAllMocks również implementacje, restoreAllMocks przywraca spy/replaced properties (nie dowolne ręcznie przypisane mocki).</p>
+<ul><li>Odtwarzaj osobno i w serii, zmieniaj kolejność, liczbę workerów i seed.</li><li>Sprawdź współdzielone fixture, global state, niezamknięte handles, default timeouts, daty/strefy czasowe.</li><li>Kwarantanna tylko z właścicielem i planem naprawy. Retry pomaga diagnozować, nie jest rozwiązaniem.</li></ul>
+<h3 id="advanced-testing-18">18. Test data builders i fixture</h3><pre><code>type OrderInput = { id: string; tenantId: string; quantity: number; status: 'pending'|'completed' };
+function buildOrder(overrides: Partial&lt;OrderInput&gt; = {}): OrderInput {
+  return {
+    id: randomUUID(), tenantId: 'test-tenant', quantity: 1,
+    status: 'pending', ...overrides,
+  };
+}
+async function createOrder(repo, overrides: Partial&lt;OrderInput&gt; = {}) {
+  return repo.save(buildOrder(overrides));
+}</code></pre>
+<p>Domyślne fixture mają być poprawne, override definiuje przypadek testu. Oddziel build (bez I/O) od create (persist). Używaj stabilnego czasu, unikalnych id lub deterministycznego generatora per test. Unikaj as-cast maskującego brak wymaganych danych; testy niepoprawnego inputu twórz jawnie na granicy walidacji.</p>
+<h3 id="advanced-testing-19">19. CI/CD, Nx i quality gates</h3><ul><li>Lokalnie: szybkie unit, lint, typecheck.</li><li>PR: affected unit/integration, contract verification, krytyczne E2E.</li><li>Main: pełne suite, migracje, kompatybilność i build.</li><li>Staging: deployment smoke, kontrolowany load, rollback rehearsal.</li><li>Nightly: mutation, soak, resilience i szersze E2E.</li><li>Produkcja: synthetic monitoring, SLO i alarmy; kontrolowane eksperymenty wyłącznie z autoryzacją.</li></ul>
+<pre><code>pnpm nx affected -t test,lint,typecheck --base=origin/main --head=HEAD</code></pre>
+<p>Zapewnij właściwą bazę porównania w CI (fetch historii), kompletne inputs i dependencies dla Nx. Affected nie zastępuje testów cross-system i niezależnie wdrażanych usług. Nie cache'uj testu zależnego od zmiennej zewnętrznej infrastruktury bez poprawnych inputs/konfiguracji. Performance gates uruchamiaj na stabilnym środowisku, z powtarzalnym datasetem i baseline.</p>
+<h3 id="advanced-testing-20">20. Case study: system zamówień</h3><table><thead><tr><th>Ryzyko</th><th>Test</th><th>Asercja</th></tr></thead><tbody><tr><td>Błędna kwota</td><td>Unit/PBT</td><td>Zachowanie granic i inwariantów</td></tr><tr><td>Double booking</td><td>PG concurrency</td><td>Tylko dozwolona liczba rezerwacji</td></tr><tr><td>Powtórne obciążenie</td><td>Integration / idempotency</td><td>Jeden trwały efekt</td></tr><tr><td>Zmiana API inventory</td><td>Pact</td><td>Konsument kompatybilny z providerem</td></tr><tr><td>Awaria brokera</td><td>Outbox/recovery</td><td>Brak utraty i idempotentne przetwarzanie</td></tr><tr><td>Niedostępny Redis</td><td>Fault injection</td><td>Kontrolowane zachowanie przy fallback</td></tr><tr><td>Niespójność UI</td><td>RTL/MSW + E2E</td><td>Wynik widoczny, poprawny stan backendu</td></tr><tr><td>Wzrost ruchu</td><td>k6 + metryki</td><td>RPS, p95/p99, error rate, lag</td></tr><tr><td>Reconnect</td><td>Soak</td><td>Liczba zasobów wraca do baseline</td></tr></tbody></table>
+<p>Sprawdź również tenant isolation, odmowę płatności, anulowanie, opóźnione zdarzenia, migrację schematu oraz rollback. Nie próbuj potwierdzać wszystkich tych własności jednym E2E.</p>
+<h3 id="advanced-testing-21">21. Najczęstsze problemy i dobre praktyki</h3><table><thead><tr><th>Pułapka</th><th>Rozwiązanie</th></tr></thead><tbody><tr><td>Mock całego use case</td><td>Test obserwowalnych efektów, prawdziwa integracja na granicy</td></tr><tr><td>SQLite zamiast PostgreSQL</td><td>Realny silnik i migracje</td></tr><tr><td>Rollback przy osobnym managerze/workerze</td><td>Izolowana baza, reset albo wspólna transakcja</td></tr><tr><td>Fixed sleep</td><td>Oczekiwanie na warunek z deadline</td></tr><tr><td>Promise.all bez kontroli przeplotu</td><td>Dwa clients, bariery, asercje rzeczywistego stanu</td></tr><tr><td>E2E ze współdzielonym tenantem</td><td>Własny dataset per test/worker</td></tr><tr><td>Pact bez verification</td><td>Zweryfikuj providera i zablokuj niezgodny deploy</td></tr><tr><td>Load test bez pomiaru achieved throughput</td><td>Open model, dropped iterations, zasoby generatora</td></tr><tr><td>Średnia zamiast tail latency</td><td>Percentyle, histogramy, liczba próbek</td></tr><tr><td>100% coverage jako cel sam w sobie</td><td>Boundary tests, property-based, mutation</td></tr><tr><td>Flaky test ukryty przez retry</td><td>Root-cause, diagnostyka, deterministyczność</td></tr><tr><td>Brak cleanup</td><td>Zamykanie app, pool, broker, timer, socket</td></tr><tr><td>Chaos bez hipotezy i limitów</td><td>Steady state, blast radius, stop criteria, rollback</td></tr></tbody></table>
+<h3 id="advanced-testing-22">22. Plan wdrożenia dla zespołu Senior/Staff</h3><ul><li>Najpierw Testcontainers + migracje + izolacja oraz testy concurrency dla krytycznych zapisów.</li><li>Następnie kontrakty i testy event-driven z realnym brokerem, idempotency/outbox.</li><li>Dodaj property-based do reguł domeny, k6 i metryki dla największego ryzyka capacity.</li><li>Fault injection, soak i mutation w kontrolowanych pipeline'ach. Ustal właścicieli, kryteria akceptacji i reakcję na flakiness.</li></ul>
+<p>Przykłady są fragmentami demonstracyjnymi TypeScript/Jest, nie gotowym projektem; wymagają zależności, modeli, migracji, helperów, odpowiedniego środowiska i dopasowania API do wersji bibliotek.</p>
+<h3 id="advanced-testing-23">23. Dokumentacja i dalsza nauka</h3><ul><li><a href="https://docs.nestjs.com/fundamentals/testing">NestJS Testing</a></li><li><a href="https://node.testcontainers.org/">Testcontainers Node.js</a></li><li><a href="https://docs.pact.io/">Pact</a></li><li><a href="https://fast-check.dev/">fast-check</a></li><li><a href="https://grafana.com/docs/k6/latest/">Grafana k6</a></li><li><a href="https://github.com/Shopify/toxiproxy">Toxiproxy</a></li><li><a href="https://testing-library.com/docs/guiding-principles/">Testing Library</a></li><li><a href="https://mswjs.io/docs/">MSW</a></li><li><a href="https://playwright.dev/docs/best-practices">Playwright</a></li><li><a href="https://stryker-mutator.io/docs/">Stryker</a></li><li><a href="https://principlesofchaos.org/">Principles of Chaos Engineering</a></li></ul>
+</section>
+<section class="section"><h2 id="kb-dokumentacja-referencyjna">Dokumentacja referencyjna</h2><p><a href="https://node.testcontainers.org/">https://node.testcontainers.org/</a></p><p><a href="https://docs.pact.io/">https://docs.pact.io/</a></p><p><a href="https://grafana.com/docs/k6/latest/using-k6/scenarios/concepts/open-vs-closed/">https://grafana.com/docs/k6/latest/using-k6/scenarios/concepts/open-vs-closed/</a></p><p><a href="https://testing-library.com/docs/guiding-principles/">https://testing-library.com/docs/guiding-principles/</a></p><p><a href="https://playwright.dev/docs/best-practices">best-practices</a></p></section><section class="section"><h2 id="kb-powiazany-deep-dive">Powiązany deep dive</h2><p><a href="concurrency.html">Concurrency control — rezerwacje miejsc pod dużym obciążeniem</a>: PostgreSQL, MySQL, DynamoDB, atomic writes, CAS, locki, kolejki, preallocated inventory i TTL.</p></section><section class="section"><h2 id="kb-powiazany-deep-dive-postgresql-performance">Powiązany deep dive: PostgreSQL performance</h2><p><a href="postgres-performance.html">Monitoring, query optimization i database design</a>: pg_stat_statements, wait events, EXPLAIN, statystyki, SQL/ORM, modelowanie danych, tuning, partycjonowanie i migracje.</p></section><footer><a href="index.html">Wszystkie rozdziały</a></footer></main></div><dialog class="kb-search-dialog" id="kb-search" aria-labelledby="kb-search-title"><div class="kb-search-header"><h2 id="kb-search-title">Szukaj w bazie wiedzy</h2><form method="dialog"><button type="submit" class="kb-icon-button" aria-label="Zamknij wyszukiwarkę">✕</button></form></div><div class="kb-search-fields"><label for="kb-query">Słowo kluczowe lub fraza</label><input id="kb-query" type="search" placeholder="np. useLayoutEffect, Redis, IAM..." maxlength="160" autocomplete="off" spellcheck="false"><label for="kb-category">Sekcja</label><select id="kb-category"><option value="">Wszystkie sekcje</option><option value="Cloud">Cloud</option><option value="Backend">Backend</option><option value="Frontend">Frontend</option><option value="General">General</option></select></div><p id="kb-search-status" class="kb-search-status" role="status" aria-live="polite">Wpisz co najmniej 2 znaki.</p><ol id="kb-results" class="kb-results" aria-label="Wyniki wyszukiwania"></ol></dialog></body></html>
